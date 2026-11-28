@@ -767,7 +767,7 @@ var INFO={
 </script>
 <script>
 (function(){
-  var KEY='iron-mat-v1',VERSION='5.4 (29 Nov 2026)';
+  var KEY='iron-mat-v1',VERSION='5.5 (29 Nov 2026)';
   var LIFTS=[
     {k:'press',n:'Overhead Press',up:true},{k:'dead',n:'Deadlift',up:false},
     {k:'bench',n:'Bench Press',up:true},{k:'squat',n:'Squat',up:false}
@@ -1518,10 +1518,31 @@ var INFO={
     return {w:s.w!=null?s.w:ps.weight,r:s.r!=null?s.r:defR,done:!!s.done,pw:ps.weight,pr:ps.reps,pct:ps.pct,warm:i<3,amrap:isA};
   }
   function setMS(lg,i,o){var s=lg.main.sets[i]=lg.main.sets[i]||{};Object.keys(o).forEach(function(k){s[k]=o[k]})}
+  /* ---------- last time: what you did the previous time you did this exercise ---------- */
+  function lastSets(b,lift,cur){
+    // b is the exercise id, or 'main' with the lift; returns the most recent earlier session's sets
+    var keys=Object.keys(S.logs).filter(function(k){var l=S.logs[k];return l!==cur&&l.t0&&!l.skipped&&(!cur||!cur.t0||l.t0<cur.t0)}).sort(function(a,c){return S.logs[c].t0-S.logs[a].t0});
+    for(var n=0;n<keys.length;n++){var k=keys[n],l=S.logs[k],D=dayById(k.split('-')[2]),out=[];
+      if(b==='main'){if(!D||D.lift!==lift||mainSub(lift))continue;
+        var ms=(l.main&&l.main.sets)||[];for(var i=3;i<6;i++){var s=ms[i];if(s&&s.done)out.push({w:s.w,r:s.r})}
+        if(!out.length&&l.sets)l.sets.forEach(function(x){if(x.b==='main'&&x.i>=3)out.push({w:x.w,r:x.r})});}
+      else{var tk=(l.ex||{})[b]||[];if(!tk.some(Boolean))continue;
+        if(l.sets&&l.sets.some(function(x){return x.b===b}))l.sets.forEach(function(x){if(x.b===b)out.push({w:x.w,r:x.r})});
+        else tk.forEach(function(on,i){if(on){var v=((l.xs||{})[b]||[])[i]||{};out.push({w:v.w,r:v.r})}});}
+      if(out.length)return {d:l.t0,sets:out,note:l.note||''};
+    }
+    return null;
+  }
+  function lastLine(b,lift,cur,eq){
+    var L=lastSets(b,lift,cur);if(!L)return '';
+    var f=function(s){var w=s.w!==''&&s.w!=null?s.w:null,r=s.r!==''&&s.r!=null?s.r:'?';return w!=null?w+'×'+r:r+' reps'};
+    var top=null;if(b==='main')L.sets.forEach(function(s){if(top==null||(+s.w||0)>(+top.w||0))top=s});
+    return '<div class="note" style="margin-top:6px;color:var(--ink)"><span style="color:var(--dim)">Last time · '+new Date(L.d).toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short'})+':</span> '+L.sets.map(f).join(', ')+(eq==='db'?' (kg each)':'')+(b==='main'&&top?' · top set '+f(top):'')+'</div>';
+  }
   function mainBlock(d,b,lg){
     var k=d.lift,ms=mainSub(k),nm=ms?EX[ms].n:Rules.NAMES[k],i,cur=-1;
     for(i=0;i<6;i++)if(!mSet(lg,k,i).done){cur=i;break}
-    var h='<div class="blk"><div class="hd"><span>'+(ms?esc(nm)+' · swapped':b.label+' · 5/3/1')+'</span><span>≈ '+b.m+' min</span></div>';
+    var h='<div class="blk"><div class="hd"><span>'+(ms?esc(nm)+' · swapped':b.label+' · 5/3/1')+'</span><span>≈ '+b.m+' min</span></div>'+(ms?lastLine(ms,null,lg,EX[ms].eq):lastLine('main',k,lg));
     if(cur>=0){
       var s=mSet(lg,k,cur),lbl=s.warm?'Warm-up '+(cur+1)+' of 3':'Work set '+(cur-2)+' of 3';
       h+='<div class="card hero'+(s.amrap?' am':'')+'"><div class="row" style="justify-content:center;gap:8px"><div class="k">'+lbl+' · training max '+fmt(S.tm[k])+' kg</div>'+qBtn(ms||'main-'+k)+'</div>'+
@@ -1567,7 +1588,7 @@ var INFO={
     var rid=exId(id),e=EX[rid],n=nSets(e,U.day),key=mainKey||swapKey(id),swapped=!!S.subs[key]&&S.subs[key]===rid,r=rng(e.reps);
     var h='<div class="card ex'+(isAdd?' addon':'')+'"><div class="row"><span class="nm">'+esc(e.n)+'</span><span class="row" style="gap:8px"><span class="rx">'+n+' × '+esc(e.reps)+'</span>'+qBtn(rid)+'</span></div>';
     if(swapped)h+='<div class="note" style="color:var(--knee)">Swapped in for '+esc(mainKey?Rules.NAMES[mainKey.slice(5)]:EX[key]?EX[key].n:'')+'. <button type="button" class="linkb" data-act="swap" data-k="'+key+'">Change</button></div>';
-    h+='<div class="note" style="margin-top:4px">'+esc(e.cue||'')+'</div>';
+    h+='<div class="note" style="margin-top:4px">'+esc(e.cue||'')+'</div>'+(e.mob?'':lastLine(rid,null,lg,e.eq));
     if(e.alt&&!swapped){h+='<div class="chips" role="group" aria-label="Choose version"><button type="button" class="chip" data-act="alt" data-id="'+id+'" data-a="" aria-pressed="'+(baseOf(id)===id)+'">'+(id==='throw'?'Cable woodchop':'Powell raise')+'</button><button type="button" class="chip" data-act="alt" data-id="'+id+'" data-a="'+e.alt+'" aria-pressed="'+(baseOf(id)!==id)+'">'+(e.alt==='slam'?'Landmine rotation':'External rotation')+'</button></div>'}
     if(S.lnote[rid])h+='<div class="note" style="color:var(--ok)">'+esc(S.lnote[rid])+'</div>';
     if(e.rw)h+=rwCard(lg);
