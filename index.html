@@ -767,7 +767,7 @@ var INFO={
 </script>
 <script>
 (function(){
-  var KEY='iron-mat-v1',VERSION='5.5.1 (29 Nov 2026)';
+  var KEY='iron-mat-v1',VERSION='5.5.2 (29 Nov 2026)';
   var LIFTS=[
     {k:'press',n:'Overhead Press',up:true},{k:'dead',n:'Deadlift',up:false},
     {k:'bench',n:'Bench Press',up:true},{k:'squat',n:'Squat',up:false}
@@ -1993,52 +1993,71 @@ var INFO={
   function hm(ts){var x=new Date(ts),h=x.getHours(),m=x.getMinutes(),ap=h<12?'am':'pm';h=h%12||12;return h+':'+('0'+m).slice(-2)+ap}
   function tzName(){var z='';try{z=Intl.DateTimeFormat().resolvedOptions().timeZone||''}catch(e){}var ab='';try{ab=new Date().toLocaleTimeString('en-AU',{timeZoneName:'short'}).split(' ').pop()}catch(e){}return (z||'Local time')+(ab&&!/^\d/.test(ab)?' ('+ab+')':'')}
   function whoop(d,lg){
-    var L=[],miss=[],t0=lg.t0||Date.now(),t1=endOf(lg)||t0,dt=new Date(t0),n=0;
+    var L=[],miss=[],t0=lg.t0||Date.now(),t1=endOf(lg)||t0,dt=new Date(t0);
     var ymd=dt.getFullYear()+'-'+('0'+(dt.getMonth()+1)).slice(-2)+'-'+('0'+dt.getDate()).slice(-2);
-    L.push('Please attach these exercises to my recorded workout.');
-    function hms(ts){var x=new Date(ts),h=x.getHours(),z=function(v){return ('0'+v).slice(-2)};return (h%12||12)+':'+z(x.getMinutes())+':'+z(x.getSeconds())+(h<12?'am':'pm')+' ('+z(h)+':'+z(x.getMinutes())+':'+z(x.getSeconds())+')'}
-    var secs=Math.max(0,Math.round((t1-t0-pauseIn(lg,t0,t1))/1000));
-    L.push('Date: '+ymd);
-    L.push('Start: '+(lg.t0?hms(t0):'[start time]'));
-    L.push('Finish: '+(lg.t0&&lg.t1?hms(lg.t1):'[finish time]'));
-    (lg.pauses||[]).forEach(function(q){if(q.e)L.push('Break: '+hms(q.s)+' to '+hms(q.e)+' (left out of the duration)')});
-    try{var vv=lg.vol||volOf(d,lg);if(vv.total)L.push('Total volume: '+fmtKg(vv.total)+(vv.work?' (main-lift working sets '+fmtKg(vv.work)+')':''))}catch(e){}
-    if(lg.t0&&lg.t1)L.push('Duration: '+Math.floor(secs/60)+' min '+(secs%60)+' s'+((lg.pauses||[]).length?' of training':''));
-    L.push('Timezone: '+tzName());
+    var z=function(v){return ('0'+v).slice(-2)};
+    function hm2(ts){var x=new Date(Math.round(ts/60000)*60000),h=x.getHours();return (h%12||12)+':'+z(x.getMinutes())+(h<12?'am':'pm')+' ('+z(h)+':'+z(x.getMinutes())+')'}
+    // parts of the session, split at any break
+    var br=(lg.pauses||[]).filter(function(q){return q.e!=null&&q.s>=t0&&q.e<=t1}).sort(function(a,b){return a.s-b.s}),parts=[],ps=t0;
+    br.forEach(function(q){parts.push({s:ps,e:q.s});ps=q.e});parts.push({s:ps,e:t1});
+    var slots=lg.sets&&lg.sets.length?lg.sets.map(function(x){return {b:x.b,i:x.i,t:t0+x.e*1000}}):setSlots(d,lg).map(function(x){return {b:x.b,i:x.i,t:x.e}});
+    function partOf(b,i){if(parts.length<2)return 0;var sl=slots.filter(function(x){return x.b===b&&x.i===i})[0],t=sl?sl.t:t1;
+      for(var j=0;j<parts.length;j++)if(t<=parts[j].e+60000)return j;return parts.length-1}
+    var act=d.lift?'Weightlifting':'Functional Fitness',secs=Math.max(0,Math.round((t1-t0-pauseIn(lg,t0,t1))/1000));
     if(!lg.t0)miss.push('start time (tap Start, or Edit times)');else if(!lg.t1)miss.push('finish time (tap Finish session)');
-    L.push('Activity: '+(d.lift?'Weightlifting':'Cardio and mobility'));L.push('');
-    function add(title,lines){n++;L.push(n+'. '+title);lines.forEach(function(x){L.push('   '+x)})}
-    function exLines(rid){
+    // instructions that answer WHOOP's questions up front
+    if(parts.length>1){
+      L.push('Please log this gym session as '+parts.length+' separate '+act+' activities, split at the break'+(br.length>1?'s':'')+', and attach each set below to the activity it belongs to.');
+      L.push('Date: '+ymd+' · Timezone: '+tzName());
+      parts.forEach(function(pt,j){L.push('Activity '+(j+1)+': '+act+', '+hm2(pt.s)+' to '+hm2(pt.e))});
+      br.forEach(function(q){L.push('Break (not training, do not log): '+hm2(q.s)+' to '+hm2(q.e))});
+      L.push(lg.wh?'If WHOOP recorded one activity across the whole session, change it to Activity 1 times and create Activity 2.':'There is no WHOOP activity for this session yet, so please create both.');
+    }else{
+      L.push(lg.wh?'Please attach these sets to my existing '+act+' activity on '+ymd+' that starts at about '+hm2(lg.wh.start?new Date(lg.wh.start).getTime():t0)+'.':'There is no WHOOP activity for this session yet. Please create one: '+act+', '+hm2(t0)+' to '+hm2(t1)+', then attach these sets to it.');
+      L.push('Date: '+ymd+' · Timezone: '+tzName());
+      L.push('Start: '+hm2(t0)+' · Finish: '+hm2(t1));
+    }
+    if(lg.t0&&lg.t1)L.push('Training time: '+Math.round(secs/60)+' min'+(br.length?' (breaks excluded)':''));
+    try{var vv=lg.vol||volOf(d,lg);if(vv.total)L.push('Total volume: '+fmtKg(vv.total)+(vv.work?' (main-lift working sets '+fmtKg(vv.work)+')':''))}catch(err){}
+    L.push('Times are rounded to whole minutes. Reps are the actual reps done. Warm-up sets are labelled.');
+    function exLines(rid,pi){
       var e=EX[rid],r=rng(e.reps),out=[],cnt=nSets(e,d.id),k=0;
       if(e.load&&(e.eq==='db'))out.push('Weight convention: per hand');
       if(e.load&&e.eq==='db1')out.push('Weight convention: one dumbbell');
-      for(var i=0;i<cnt;i++){var x=xSet(lg,rid,i);if(!x.done)continue;k++;
+      for(var i=0;i<cnt;i++){var x=xSet(lg,rid,i);if(!x.done)continue;k++;if(partOf(rid,i)!==pi)continue;
         if(e.rw){var rv=lg.rw||{},rt=RW[rwState().lvl-1];out.push('Set '+k+': 3 min at '+(rv.speed!=null?rv.speed:rt.s)+' km/h, '+(rv.incline!=null?rv.incline:rt.i)+'% incline');continue}
         if(e.eq==='time'){out.push('Set '+k+': '+e.reps.replace('/side',' per side'));continue}
-        var w=e.load?num(x.w):null,rr=r?x.r:e.reps.replace('/side',' per side');
-        if(e.load&&w==null)miss.push(e.n+' set '+k+' has no weight');
-        if(r&&(x.r===''||x.r==null))miss.push(e.n+' set '+k+' has no reps');
+        var w=e.load?num(x.w):null,logged=x.r!==''&&x.r!=null&&!isNaN(+x.r),rr=logged?x.r:(r?'':e.reps.replace('/side',' per side'));
+        if(e.load&&w==null&&e.eq!=='belt')miss.push(e.n+' set '+k+' has no weight');
+        if((r||e.pu)&&!logged)miss.push(e.n+' set '+k+' has no reps');
         var wt=e.eq==='bw'||!e.load?'bodyweight':e.eq==='belt'?(w?'+'+fmt(w)+' kg added':'bodyweight'):(w!=null?fmt(w)+' kg'+(e.eq==='db'?' per hand':''):'[weight]');
-        out.push('Set '+k+': '+wt+' × '+(rr===''?'[reps]':rr)+(r&&/side/.test(e.reps)?' per side':''));
+        out.push('Set '+k+': '+wt+' × '+(rr===''?'[reps]':rr+(logged?' reps':''))+(r&&/side/.test(e.reps)?' per side':''));
       }
-      return k?out:null;
+      return out.filter(function(x){return /^Set/.test(x)}).length?out:null;
     }
-    blocksOf(d).forEach(function(b){
-      if(b.t==='main'){
-        var k=d.lift,ms=mainSub(k),wl=[],wk=[];
-        for(var i=0;i<6;i++){var s=mSet(lg,k,i);if(!s.done)continue;(i<3?wl:wk).push(fmt(s.w)+' kg × '+s.r)}
-        if(wl.length||wk.length){var ls=[];if(wl.length)ls.push('Warm-up: '+wl.join(', '));wk.forEach(function(x,j){ls.push('Set '+(j+1)+': '+x)});add((ms?EX[ms].n:Rules.NAMES[k])+' (barbell)',ls)}
-      }else if(b.t==='grp'){b.ex.forEach(function(id){var rid=exId(id),ls=exLines(rid);if(ls)add(EX[rid].n,ls)})}
-      else if(b.t==='cond'||b.t==='sprint'){
-        if(!(lg.ex[b.t]||[])[0])return;var c=S.cardio[cKey(d,b.t)]||{},ls=[];
-        if(b.t==='sprint')ls.push(Prog.rounds(S.cycle,S.heavy)+' rounds: 10 s all-out, 50 s easy');
-        else ls.push(Prog.condMode(S.week)==='intervals'?'4 × 4 min hard, 3 min easy between':'Steady zone 2, '+Prog.condMin(S.week)+' min');
-        var st=[];if(c.min)st.push(c.min+' min');if(c.dist)st.push(c.dist+' km');if(c.w)st.push('avg '+c.w+' W');if(c.hr)st.push('avg HR '+c.hr);if(c.cal)st.push(c.cal+' cal');
-        if(st.length)ls.push('Machine: '+(c.machine||'')+(c.machine?', ':'')+st.join(', '));else miss.push((b.t==='sprint'?'Sprints':'Cardio')+' has no machine stats');
-        add(b.t==='sprint'?'Bike sprints':(c.machine||'Bike or rower')+' '+(Prog.condMode(S.week)==='intervals'?'intervals':'zone 2'),ls);
-      }
-    });
-    extrasOf(d).forEach(function(id){var ls=exLines(exId(id));if(ls)add(EX[exId(id)].n,ls)});
+    function partBody(pi){
+      var B=[],n=0;function add(title,lines){n++;B.push(n+'. '+title);lines.forEach(function(x){B.push('   '+x)})}
+      blocksOf(d).forEach(function(b){
+        if(b.t==='main'){
+          var k=d.lift,ms=mainSub(k),wl=[],wk=[];
+          for(var i=0;i<6;i++){var s=mSet(lg,k,i);if(!s.done||partOf('main',i)!==pi)continue;(i<3?wl:wk).push(fmt(s.w)+' kg × '+s.r+' reps')}
+          if(wl.length||wk.length){var ls=[];wl.forEach(function(x,j){ls.push('Warm-up set '+(j+1)+': '+x)});wk.forEach(function(x,j){ls.push('Working set '+(j+1)+': '+x)});add((ms?EX[ms].n:Rules.NAMES[k])+' (barbell)',ls)}
+        }else if(b.t==='grp'){b.ex.forEach(function(id){var rid=exId(id),ls=exLines(rid,pi);if(ls)add(EX[rid].n,ls)})}
+        else if(b.t==='cond'||b.t==='sprint'){
+          if(!(lg.ex[b.t]||[])[0]||partOf(b.t,0)!==pi)return;var c=S.cardio[cKey(d,b.t)]||{},ls=[];
+          if(b.t==='sprint')ls.push(Prog.rounds(S.cycle,S.heavy)+' rounds: 10 s all-out, 50 s easy');
+          else ls.push(Prog.condMode(S.week)==='intervals'?'4 × 4 min hard, 3 min easy between':'Steady zone 2, '+Prog.condMin(S.week)+' min');
+          var st=[];if(c.min)st.push(c.min+' min');if(c.dist)st.push(c.dist+' km');if(c.w)st.push('avg '+c.w+' W');if(c.hr)st.push('avg HR '+c.hr);if(c.cal)st.push(c.cal+' cal');
+          if(st.length)ls.push('Machine: '+(c.machine||'')+(c.machine?', ':'')+st.join(', '));else miss.push((b.t==='sprint'?'Sprints':'Cardio')+' has no machine stats');
+          add(b.t==='sprint'?'Bike sprints':(c.machine||'Bike or rower')+' '+(Prog.condMode(S.week)==='intervals'?'intervals':'zone 2'),ls);
+        }
+      });
+      extrasOf(d).forEach(function(id){var ls=exLines(exId(id),pi);if(ls)add(EX[exId(id)].n,ls)});
+      return B;
+    }
+    parts.forEach(function(pt,j){L.push('');if(parts.length>1)L.push('ACTIVITY '+(j+1)+' ('+hm2(pt.s)+' to '+hm2(pt.e)+'):');L=L.concat(partBody(j))});
+    L.push('');L.push('Everything above is final and complete. Please go ahead and log it as described without asking me to confirm anything.');
+    miss=miss.filter(function(v,i,a){return a.indexOf(v)===i});
     return {text:L.join('\n'),miss:miss};
   }
 
