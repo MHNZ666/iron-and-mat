@@ -767,7 +767,7 @@ var INFO={
 </script>
 <script>
 (function(){
-  var KEY='iron-mat-v1',VERSION='5.5 (29 Nov 2026)';
+  var KEY='iron-mat-v1',VERSION='5.5.1 (29 Nov 2026)';
   var LIFTS=[
     {k:'press',n:'Overhead Press',up:true},{k:'dead',n:'Deadlift',up:false},
     {k:'bench',n:'Bench Press',up:true},{k:'squat',n:'Squat',up:false}
@@ -1519,6 +1519,11 @@ var INFO={
   }
   function setMS(lg,i,o){var s=lg.main.sets[i]=lg.main.sets[i]||{};Object.keys(o).forEach(function(k){s[k]=o[k]})}
   /* ---------- last time: what you did the previous time you did this exercise ---------- */
+  function puBest(lg){
+    // best bodyweight pull-up set logged in this session raises your recorded best
+    var e=EX.pullup;if(!e)return;var best=0;((lg.ex||{}).pullup||[]).forEach(function(on,i){if(!on)return;var v=((lg.xs||{}).pullup||[])[i]||{};if(!(+v.w>0)&&+v.r>best)best=+v.r});
+    if(best>(+S.pu||0))S.pu=best;
+  }
   function lastSets(b,lift,cur){
     // b is the exercise id, or 'main' with the lift; returns the most recent earlier session's sets
     var keys=Object.keys(S.logs).filter(function(k){var l=S.logs[k];return l!==cur&&l.t0&&!l.skipped&&(!cur||!cur.t0||l.t0<cur.t0)}).sort(function(a,c){return S.logs[c].t0-S.logs[a].t0});
@@ -1592,14 +1597,14 @@ var INFO={
     if(e.alt&&!swapped){h+='<div class="chips" role="group" aria-label="Choose version"><button type="button" class="chip" data-act="alt" data-id="'+id+'" data-a="" aria-pressed="'+(baseOf(id)===id)+'">'+(id==='throw'?'Cable woodchop':'Powell raise')+'</button><button type="button" class="chip" data-act="alt" data-id="'+id+'" data-a="'+e.alt+'" aria-pressed="'+(baseOf(id)!==id)+'">'+(e.alt==='slam'?'Landmine rotation':'External rotation')+'</button></div>'}
     if(S.lnote[rid])h+='<div class="note" style="color:var(--ok)">'+esc(S.lnote[rid])+'</div>';
     if(e.rw)h+=rwCard(lg);
-    if(e.pu)h+='<div class="ldrow"><label class="f">Best strict set (reps)<input type="number" inputmode="numeric" data-pu="1" value="'+esc(S.pu)+'" placeholder="0"></label><div></div></div>';
+    if(e.pu)h+='<div class="note" style="margin-top:6px">Log the reps for each set. Your best strict set (no added weight)'+(S.pu?', now '+esc(S.pu)+',':'')+' updates from these.</div>';
     if(e.timer)h+='<div style="margin-top:10px"><button class="btn s" type="button" data-act="seq" data-k="'+e.timer+'">Start timer</button></div>';
     if(e.load||r){
       h+='<div class="tbl" style="margin-top:8px"><div class="th"><span></span><span>Set</span><span>'+(e.load?(e.eq==='db'?'kg each':e.eq==='belt'?'+kg':'kg'):'')+'</span><span>Reps</span></div>';
       for(var i=0;i<n;i++){var x=xSet(lg,rid,i);
         h+='<div class="tr'+(x.done?' d':'')+'"><button type="button" class="chk" data-act="xs" data-id="'+rid+'" data-i="'+i+'" aria-label="Mark set '+(i+1)+' done" aria-pressed="'+x.done+'">'+(x.done?'✓':'')+'</button><span class="p">Set '+(i+1)+'</span>'+
           (e.load?'<input type="number" inputmode="decimal" step="any" data-xw="'+rid+'" data-i="'+i+'" value="'+(x.w===''?'':fmt(x.w))+'" placeholder="kg" aria-label="Weight">':'<span></span>')+
-          (r?'<input type="number" inputmode="numeric" data-xr="'+rid+'" data-i="'+i+'" value="'+x.r+'" aria-label="Reps">':'<span></span>')+'</div>'}
+          (r||e.pu?'<input type="number" inputmode="numeric" data-xr="'+rid+'" data-i="'+i+'" value="'+x.r+'"'+(r?'':' placeholder="reps"')+' aria-label="Reps">':'<span></span>')+'</div>'}
       h+='</div>';
     }else{h+='<div class="dots">';for(var j=0;j<n;j++){var dn=!!(lg.ex[rid]||[])[j];h+='<button type="button" class="dot" data-act="xs" data-id="'+rid+'" data-i="'+j+'" aria-pressed="'+dn+'" aria-label="Set '+(j+1)+'">'+(j+1)+'</button>'}h+='</div>'}
     h+=flagBtn(rid,e.n,lg,e.knee);
@@ -2693,7 +2698,7 @@ var INFO={
     else if(a==='rapply'){var rr3=(S.reports||[]).filter(function(x){return x.id===d.r})[0];if(rr3)applyR(rr3,d.type,d.k)}
     else if(a==='undo'){var u=S.undo;if(u){S.tm[u.k]=u.from;S.undo=null;U.msg='Training max put back to '+fmt(u.from)+' kg.';U.undoShow=false}}
     else if(a==='xs'){
-      var arr2=lg.ex[d.id]=lg.ex[d.id]||[],j=+d.i;arr2[j]=!arr2[j];touch(lg);if(arr2[j])stamp(lg,d.id,j);
+      var arr2=lg.ex[d.id]=lg.ex[d.id]||[],j=+d.i;arr2[j]=!arr2[j];touch(lg);if(arr2[j])stamp(lg,d.id,j);if(d.id==='pullup')puBest(lg);
       if(EX[d.id]){var x=xSet(lg,d.id,j),xs=lg.xs[d.id]=lg.xs[d.id]||[];xs[j]=xs[j]||{};if(xs[j].w==null&&x.w!=='')xs[j].w=num(x.w);if(xs[j].r==null&&x.r!=='')xs[j].r=+x.r}
       if(arr2[j]&&EX[d.id]&&EX[d.id].rest>0)rest(EX[d.id].rest,EX[d.id].n+' rest');
     }
@@ -2800,7 +2805,7 @@ var INFO={
     else if(t.dataset.mw!=null&&lg){if(isFinite(v))setMS(lg,+t.dataset.mw,{w:v});save()}
     else if(t.dataset.mr!=null&&lg){if(isFinite(v))setMS(lg,+t.dataset.mr,{r:Math.round(v)});save()}
     else if(t.dataset.xw&&lg){var xs=lg.xs[t.dataset.xw]=lg.xs[t.dataset.xw]||[],i=+t.dataset.i;xs[i]=xs[i]||{};xs[i].w=t.value===''?null:v;if(t.value!==''&&i===0&&!(lg.ex[t.dataset.xw]||[])[0])S.loads[t.dataset.xw]=v;save()}
-    else if(t.dataset.xr&&lg){var xr=lg.xs[t.dataset.xr]=lg.xs[t.dataset.xr]||[],ir=+t.dataset.i;xr[ir]=xr[ir]||{};xr[ir].r=t.value===''?null:Math.round(v);save()}
+    else if(t.dataset.xr&&lg){var xr=lg.xs[t.dataset.xr]=lg.xs[t.dataset.xr]||[],ir=+t.dataset.i;xr[ir]=xr[ir]||{};xr[ir].r=t.value===''?null:Math.round(v);if(t.dataset.xr==='pullup')puBest(lg);save()}
     else if(t.dataset.cf&&D){var c=cardioEntry(t.dataset.k,D,t.dataset.k.split('-').pop());c[t.dataset.cf]=t.value===''?null:v;save()}
     else if(t.dataset.pf&&U.pf){U.pf[t.dataset.pf]=t.value}
     else if(t.dataset.xf&&U.xw){U.xw[t.dataset.xf]=t.value}
