@@ -767,7 +767,7 @@ var INFO={
 </script>
 <script>
 (function(){
-  var KEY='iron-mat-v1',VERSION='5.5.2 (29 Nov 2026)';
+  var KEY='iron-mat-v1',VERSION='5.6 (29 Nov 2026)';
   var LIFTS=[
     {k:'press',n:'Overhead Press',up:true},{k:'dead',n:'Deadlift',up:false},
     {k:'bench',n:'Bench Press',up:true},{k:'squat',n:'Squat',up:false}
@@ -1285,14 +1285,31 @@ var INFO={
   /* ---------- live heart rate from your WHOOP's heart-rate broadcast (Bluetooth) ---------- */
   var HR={dev:null,on:false,bpm:null,last:0,msg:''};
   function hrOk(){return !!(navigator.bluetooth&&navigator.bluetooth.requestDevice)}
+  function hrWire(dev){
+    // connect to a strap and listen for heart rate; listeners are added once per strap
+    HR.dev=dev;HR.msg='Connecting to heart rate…';paintHr();
+    if(!dev._imWired){dev._imWired=1;dev.addEventListener('gattserverdisconnected',function(){HR.on=false;HR.msg='Heart rate disconnected. Reconnecting…';paintHr();setTimeout(function(){if(HR.dev&&!HR.on)hrWire(HR.dev)},3000)})}
+    return dev.gatt.connect().then(function(srv){return srv.getPrimaryService('heart_rate')}).then(function(s){return s.getCharacteristic('heart_rate_measurement')})
+      .then(function(c){if(!c._imWired){c._imWired=1;c.addEventListener('characteristicvaluechanged',hrValue)}return c.startNotifications()})
+      .then(function(){HR.on=true;HR.msg='';if(S.hrAuto==null)S.hrAuto=true;S.hrName=dev.name||S.hrName||'';save();V()},
+        function(e){HR.on=false;HR.msg='Could not connect. Check Heart Rate Broadcast is on in the WHOOP app, then tap Connect.';V()});
+  }
   function hrConnect(){
     if(!hrOk()){HR.msg='This browser cannot connect to Bluetooth. Use Chrome on Android.';V();return}
-    var p=HR.dev?Promise.resolve(HR.dev):navigator.bluetooth.requestDevice({filters:[{services:['heart_rate']}]});
-    HR.msg='Connecting…';V();
-    p.then(function(dev){HR.dev=dev;dev.addEventListener('gattserverdisconnected',function(){HR.on=false;HR.msg='Heart rate disconnected. Reconnecting…';paintHr();setTimeout(function(){if(HR.dev&&!HR.on)hrConnect()},3000)});return dev.gatt.connect()})
-      .then(function(srv){return srv.getPrimaryService('heart_rate')}).then(function(s){return s.getCharacteristic('heart_rate_measurement')})
-      .then(function(c){c.addEventListener('characteristicvaluechanged',hrValue);return c.startNotifications()})
-      .then(function(){HR.on=true;HR.msg='';V()},function(e){HR.on=false;HR.msg=e&&e.name==='NotFoundError'?'No strap chosen. Turn on Heart Rate Broadcast in the WHOOP app first.':'Could not connect. Check Heart Rate Broadcast is on in the WHOOP app.';V()});
+    if(HR.dev){hrWire(HR.dev);return}
+    // must run straight from a tap: Chrome shows its list of nearby straps
+    navigator.bluetooth.requestDevice({filters:[{services:['heart_rate']}]}).then(hrWire,function(e){HR.on=false;HR.msg=e&&e.name==='NotFoundError'?'No strap chosen. Turn on Heart Rate Broadcast in the WHOOP app first.':'Could not open the Bluetooth list.';V()});
+  }
+  function hrAuto(){
+    // called when a workout starts (from a tap): reconnect quietly if Chrome remembers the strap, otherwise show the list
+    if(!hrOk()||HR.on||S.hrAuto===false)return;
+    if(HR.dev){hrWire(HR.dev);return}
+    if(S.hrAuto&&navigator.bluetooth.getDevices){
+      navigator.bluetooth.getDevices().then(function(list){var dv=(list||[]).filter(function(x){return !S.hrName||x.name===S.hrName})[0]||(list||[])[0];
+        if(dv)return hrWire(dv);HR.msg='Tap Connect WHOOP heart rate to pick your strap.';paintHr()}).catch(function(){});
+      return;
+    }
+    if(S.hrAuto)hrConnect();
   }
   function hrValue(ev){
     var v=ev.target.value,f=v.getUint8(0),bpm=f&1?v.getUint16(1,true):v.getUint8(1),now=Date.now();if(!bpm)return;HR.bpm=bpm;
@@ -2590,6 +2607,8 @@ var INFO={
       (w.refresh?'<button class="btn w" type="button" data-act="whsync"'+(WH.busy?' disabled':'')+'>'+(WH.busy?'Syncing…':'Sync WHOOP now')+'</button><button class="btn w" type="button" data-act="whoff">Disconnect WHOOP</button>':
         '<button class="cta" type="button" data-act="whconnect"'+(ac.code?'':' disabled')+'>Connect WHOOP</button>')+
       '<div class="note" style="margin:0" aria-live="polite">'+esc(WH.msg||(w.refresh?'WHOOP connected'+(S.whoop?'. Last sync '+new Date(S.whoop.t).toLocaleString('en-AU',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+'.':'.'):'Not connected.'))+'</div></div></div>';
+    h+='<h2>Live heart rate</h2><div class="card"><button type="button" class="flag" role="checkbox" aria-checked="'+(S.hrAuto!==false)+'" data-act="hrautot" style="width:100%"><span class="bx">'+(S.hrAuto!==false?'✓':'')+'</span><span><b>Connect to my WHOOP when a workout starts</b></span></button>'+
+      '<div class="note">Uses the WHOOP app\'s Heart Rate Broadcast. Pick your strap once from Chrome\'s list; after that it reconnects when you tap Start or tick your first set. Some phones show the list again each time, which is one tap.'+(S.hrName?' Strap: '+esc(S.hrName)+'.':'')+'</div></div>';
     var wc=wiCfg();
     h+='<h2>Withings scale (optional)</h2><div class="card"><div class="note" style="margin:0">Your Withings scale already sends weight to WHOOP, and the app picks it up from there whenever WHOOP updates. Connect Withings directly for every weigh-in, plus body-fat and muscle readings. Samsung Health has no web access, so it cannot be read.</div>'+
       '<div class="stack" style="margin-top:10px"><label class="f">Withings client ID<input type="text" autocomplete="off" autocapitalize="off" id="wiid" value="'+esc(wc.id||'')+'" style="font-size:15px;text-align:left"></label>'+
@@ -2679,14 +2698,14 @@ var INFO={
     else if(a==='back'){U.view='today';U.msg='';stopTimer();setTimeout(function(){whSync(false)},0)}
     else if(a==='mw'||a==='mr'){var s0=mSet(lg,D.lift,+d.i);if(a==='mw')setMS(lg,+d.i,{w:Math.max(0,+(s0.w+(+d.d)*inc()).toFixed(2))});else setMS(lg,+d.i,{r:Math.max(0,s0.r+(+d.d))})}
     else if(a==='mdone'||a==='mtog'){
-      var i=+d.i,s1=mSet(lg,D.lift,i);touch(lg);stamp(lg,'main',i);
+      var i=+d.i,s1=mSet(lg,D.lift,i),fresh=!lg.t0;touch(lg);if(fresh)hrAuto();stamp(lg,'main',i);
       setMS(lg,i,{w:s1.w,r:s1.r,done:a==='mdone'?true:!s1.done});
       var nowDone=mSet(lg,D.lift,i).done;
       if(nowDone&&i<5)rest(i<3?60:i===4?180:150,i<3?'Warm-up rest':i===4?'Rest before the last set':'Rest between work sets');
       U.msg='';var allW=[3,4,5].every(function(j){return mSet(lg,D.lift,j).done});
       if(allW)mainDone(D,lg);else{var id=lkey(D.id);S.hist=S.hist.filter(function(h){return h.id!==id})}
     }
-    else if(a==='tstart'){touch(lg)}
+    else if(a==='tstart'){touch(lg);hrAuto()}
     else if(a==='pause'){if(lg.t0&&!lg.done&&!openPause(lg)){lg.pauses=lg.pauses||[];lg.pauses.push({s:Date.now()})}}
     else if(a==='resume'){var op2=openPause(lg);if(op2){op2.e=Date.now();lg.tl=op2.e}}
     else if(a==='brkadd'){var bf=$('bfrom').value,bt2=$('bto').value,bd=ymdOf(lg.t0);if(bf&&bt2){var s2=new Date(bd+'T'+bf+':00').getTime(),e2=new Date(bd+'T'+bt2+':00').getTime();if(e2<s2)e2+=864e5;
@@ -2717,7 +2736,7 @@ var INFO={
     else if(a==='rapply'){var rr3=(S.reports||[]).filter(function(x){return x.id===d.r})[0];if(rr3)applyR(rr3,d.type,d.k)}
     else if(a==='undo'){var u=S.undo;if(u){S.tm[u.k]=u.from;S.undo=null;U.msg='Training max put back to '+fmt(u.from)+' kg.';U.undoShow=false}}
     else if(a==='xs'){
-      var arr2=lg.ex[d.id]=lg.ex[d.id]||[],j=+d.i;arr2[j]=!arr2[j];touch(lg);if(arr2[j])stamp(lg,d.id,j);if(d.id==='pullup')puBest(lg);
+      var arr2=lg.ex[d.id]=lg.ex[d.id]||[],j=+d.i,fresh2=!lg.t0;arr2[j]=!arr2[j];touch(lg);if(fresh2)hrAuto();if(arr2[j])stamp(lg,d.id,j);if(d.id==='pullup')puBest(lg);
       if(EX[d.id]){var x=xSet(lg,d.id,j),xs=lg.xs[d.id]=lg.xs[d.id]||[];xs[j]=xs[j]||{};if(xs[j].w==null&&x.w!=='')xs[j].w=num(x.w);if(xs[j].r==null&&x.r!=='')xs[j].r=+x.r}
       if(arr2[j]&&EX[d.id]&&EX[d.id].rest>0)rest(EX[d.id].rest,EX[d.id].n+' rest');
     }
@@ -2770,6 +2789,7 @@ var INFO={
     else if(a==='undismiss'){delete S.dismiss[d.id]}
     else if(a==='fb'){lg.fb=lg.fb||{};var fv=+d.v;lg.fb[d.k]=lg.fb[d.k]===fv?null:fv;lg.fb.t=Date.now()}
     else if(a==='hrcon'){hrConnect();return}
+    else if(a==='hrautot'){S.hrAuto=S.hrAuto===false?true:false}
     else if(a==='irate'){var is3=(S.issues||[]).filter(function(x){return x.id===d.iss})[0];if(is3){var k3=lkey(U.day);is3.ratings=is3.ratings.filter(function(r){return !(r.k===k3&&r.ex===d.ex&&!r.base)});is3.ratings.push({d:today(),v:+d.v,ex:d.ex,k:k3});rehabProgress(is3)}}
     else if(a==='iresolve'||a==='istop'){var is4=(S.issues||[]).filter(function(x){return x.id===d.id})[0];if(is4){is4.active=false;if(a==='iresolve')is4.resolved=today();else is4.stopped=today()}}
     else if(a==='labsave'){labSave()}
