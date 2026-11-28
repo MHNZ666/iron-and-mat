@@ -767,7 +767,7 @@ var INFO={
 </script>
 <script>
 (function(){
-  var KEY='iron-mat-v1',VERSION='5.3.4 (28 Nov 2026)';
+  var KEY='iron-mat-v1',VERSION='5.4 (29 Nov 2026)';
   var LIFTS=[
     {k:'press',n:'Overhead Press',up:true},{k:'dead',n:'Deadlift',up:false},
     {k:'bench',n:'Bench Press',up:true},{k:'squat',n:'Squat',up:false}
@@ -1171,18 +1171,21 @@ var INFO={
     var bl=blocksOf(d).map(function(b){return blockUnits(d,b,lg)}),plan=0,doneM=0;
     bl.forEach(function(x){plan+=x.m;doneM+=x.m*x.f});
     if(!lg.t0||lg.done)return {plan:plan,bl:bl};
-    var now=Date.now(),last=lg.tl||lg.t0,el=(last-lg.t0)/60000,since=(now-last)/60000;
+    var now=Date.now(),last=lg.tl||lg.t0,el=(last-lg.t0-pauseIn(lg,lg.t0,last))/60000,since=(now-last-pauseIn(lg,last,now))/60000;
     // your rate so far: real minutes per planned minute, once there is enough to judge
     var r=doneM>=4?Math.max(0.5,Math.min(2.5,el/doneM)):1;
     // time since your last tick counts as work on the current block, but only up to that block's expected time
     var cur=bl.filter(function(x){return x.f<1})[0],curLeft=cur?cur.m*(1-cur.f)*r:0;
     var left=Math.max(0,(plan-doneM)*r-Math.min(since,curLeft));
-    var tot=(now-lg.t0)/60000+left;
+    var tot=(now-lg.t0-pauseIn(lg,lg.t0,now))/60000+left;
     return {plan:plan,bl:bl,doneM:doneM,rate:r,left:Math.round(left),eta:now+left*60000,tot:Math.round(tot),judged:doneM>=4};
   }
+  function awayGap(lg){return !lg.done&&!openPause(lg)&&lg.tl&&Date.now()-lg.tl>20*60000?Date.now()-lg.tl:0}
   function etaText(d,lg){
+    var gp=awayGap(lg);if(gp)return '<b>Away since '+hm(lg.tl)+'?</b> That time is left out of your session once you tick your next set. If you were training without ticking, Edit times can set it right.';
+    var op=openPause(lg);if(op)return '<b>Paused since '+hm(op.s)+'.</b> Tap Resume, or just tick your next set when you are back. The break is left out of your session time.';
     var p=pace(d,lg);if(p.eta==null)return '';
-    var cap=lg.t0+45*60000,over=Math.round((p.eta-cap)/60000),pc=Math.round((p.rate-1)*100);
+    var cap=lg.t0+45*60000+pauseIn(lg,lg.t0,Date.now()),over=Math.round((p.eta-cap)/60000),pc=Math.round((p.rate-1)*100);
     var s='<b>Finish ≈ '+hm(p.eta)+'</b> · '+p.left+' min left · about '+p.tot+' min in all';
     s+='<br>'+(!p.judged?'Based on the plan until you have ticked a few sets.':Math.abs(pc)<8?'You are on the planned pace.':pc>0?'You are going '+pc+'% slower than planned.':'You are going '+(-pc)+'% faster than planned.');
     if(over>0)s+='<br><span style="color:var(--knee)">That is about '+over+' min past your 45-minute cap. Shorten rests, or leave the optional extras.</span>';
@@ -1192,7 +1195,7 @@ var INFO={
     // minutes actually spent in each block, from the times of your ticks
     var tk=(lg.tk||[]).slice().sort(function(a,b){return a.t-b.t}),bl=pace(d,lg).bl,prev=lg.t0,out=[];
     bl.forEach(function(x){var ts=tk.filter(function(t){return x.ids.indexOf(t.b)>=0}).map(function(t){return t.t});if(!ts.length)return;
-      var end=Math.max.apply(null,ts),st=Math.min(prev,Math.min.apply(null,ts));out.push({label:x.label,plan:x.m,act:Math.max(0,Math.round((end-st)/60000))});prev=end});
+      var end=Math.max.apply(null,ts),st=Math.min(prev,Math.min.apply(null,ts));out.push({label:x.label,plan:x.m,act:Math.max(0,Math.round((end-st-pauseIn(lg,st,end))/60000))});prev=end});
     return out;
   }
   /* ---------- set by set: start and finish of every set, heart rate where available ---------- */
@@ -1207,6 +1210,32 @@ var INFO={
     });
     return out;
   }
+  /* ---------- volume: weight × reps for every ticked set ---------- */
+  function volOf(d,lg){
+    // "kg each" dumbbells count both hands; weighted pull-ups count the added weight; bodyweight moves are counted as reps
+    var tot=0,work=0,by={},reps={};
+    doneUnits(d,lg).forEach(function(u){var e=EX[u.b]||{},w=num(u.w),r=num(u.r);if(!r)return;
+      if(u.b==='main'){var v=(w||0)*r;tot+=v;if(u.i>=3)work+=v;var nm=Rules.NAMES[d.lift]||'Main lift';by[nm]=(by[nm]||0)+v;return}
+      if(w&&w>0){var mult=e.eq==='db'?2:1,v2=w*r*mult;tot+=v2;by[e.n||u.n]=(by[e.n||u.n]||0)+v2}
+      else if(!e.mob)reps[e.n||u.n]=(reps[e.n||u.n]||0)+r});
+    Object.keys(by).forEach(function(k){by[k]=Math.round(by[k])});
+    return {total:Math.round(tot),work:Math.round(work),by:by,reps:reps};
+  }
+  function fmtKg(v){return Math.round(v).toLocaleString('en-AU')+' kg'}
+  function volCard(d,lg){
+    var v=lg.done&&lg.vol?lg.vol:volOf(d,lg);if(!v.total&&!Object.keys(v.reps).length)return '';
+    var ks=Object.keys(v.by).sort(function(a,b){return v.by[b]-v.by[a]});
+    return '<h2>Volume</h2><div class="card"><div class="row"><b style="font:700 26px var(--display)">'+fmtKg(v.total)+'</b><span class="note" style="margin:0">'+(lg.done?'this session':'so far')+(v.work?' · main-lift working sets '+fmtKg(v.work):'')+'</span></div>'+
+      (ks.length?'<div style="overflow-x:auto"><table class="st">'+ks.map(function(k){return '<tr><td>'+esc(k)+'</td><td>'+fmtKg(v.by[k])+'</td></tr>'}).join('')+'</table></div>':'')+
+      (Object.keys(v.reps).length?'<div class="note">Bodyweight: '+Object.keys(v.reps).map(function(k){return esc(k)+' '+v.reps[k]+' reps'}).join(' · ')+'</div>':'')+
+      '<div class="note">Weight × reps for every ticked set, warm-ups included; "kg each" dumbbells count both hands.</div></div>';
+  }
+  function weekVol(c,w){var t=0,wk=0,n=0;DAYS.forEach(function(d){var lg=S.logs[c+'-'+w+'-'+d.id];if(lg&&lg.done&&!lg.skipped){var v=lg.vol||volOf(d,lg);t+=v.total;wk+=v.work;n++}});return {total:t,work:wk,n:n}}
+  function volHistory(){
+    // training weeks, oldest first
+    var out=[],c=S.cycle,w=S.week;for(var i=0;i<10;i++){var v=weekVol(c,w);out.unshift({c:c,w:w,total:v.total,work:v.work,n:v.n});w--;if(w<0){w=3;c--}if(c<1)break}
+    while(out.length&&!out[0].n)out.shift();return out;
+  }
   function setSlots(d,lg){
     // sets ticked together share the time since the previous tick equally
     if(!lg.t0)return [];
@@ -1218,7 +1247,7 @@ var INFO={
     var groups=[],g=null;timed.forEach(function(u){if(g&&u.t-g.t<=25000){g.u.push(u);g.t=u.t}else{g={t:u.t,u:[u]};groups.push(g)}});
     if(untimed.length){est=true;groups.push({t:end,u:untimed,est:true})}
     var prev=lg.t0,out=[];
-    groups.forEach(function(gr){var len=Math.max(0,(gr.t-prev)/gr.u.length);
+    groups.forEach(function(gr){(lg.pauses||[]).forEach(function(q){if(q.e!=null&&q.s>=prev-1000&&q.e<=gr.t)prev=Math.max(prev,q.e)});var len=Math.max(0,(gr.t-prev)/gr.u.length);
       gr.u.forEach(function(u,j){out.push({n:u.n,b:u.b,i:u.i,w:u.w,r:u.r,s:Math.round(prev+j*len),e:Math.round(prev+(j+1)*len),batch:gr.u.length>1,est:!!gr.est})});prev=Math.max(prev,gr.t)});
     return out;
   }
@@ -1310,7 +1339,7 @@ var INFO={
   }
   setInterval(function(){var D=U.day&&dayById(U.day),lg=D&&S.logs[lkey(U.day)];if(lg&&lg.hrs&&!lg.done&&HR.on)save()},30000);
   setInterval(function(){var el=document.getElementById('eta');if(!el||U.view!=='session')return;var D=dayById(U.day),lg=D&&S.logs[lkey(U.day)];if(!lg)return;el.innerHTML=etaText(D,lg);
-    var so=document.getElementById('sofar');if(so&&lg.t0)so.textContent=Math.max(0,Math.round((Date.now()-lg.t0)/60000))},20000);
+    var so=document.getElementById('sofar');if(so&&lg.t0)so.textContent=Math.max(0,Math.round((Date.now()-lg.t0-pauseIn(lg,lg.t0,Date.now()))/60000))},20000);
 
   /* ---------- number helpers for sets ---------- */
   function rng(s){s=String(s||'');if(/\d\s*s\b|min|\bm\b|steps|tank|failure|×/.test(s))return null;var m=s.match(/(\d+)(?:\s*[–-]\s*(\d+))?/);return m?[+m[1],+(m[2]||m[1])]:null}
@@ -1942,11 +1971,13 @@ var INFO={
     var ymd=dt.getFullYear()+'-'+('0'+(dt.getMonth()+1)).slice(-2)+'-'+('0'+dt.getDate()).slice(-2);
     L.push('Please attach these exercises to my recorded workout.');
     function hms(ts){var x=new Date(ts),h=x.getHours(),z=function(v){return ('0'+v).slice(-2)};return (h%12||12)+':'+z(x.getMinutes())+':'+z(x.getSeconds())+(h<12?'am':'pm')+' ('+z(h)+':'+z(x.getMinutes())+':'+z(x.getSeconds())+')'}
-    var secs=Math.max(0,Math.round((t1-t0)/1000));
+    var secs=Math.max(0,Math.round((t1-t0-pauseIn(lg,t0,t1))/1000));
     L.push('Date: '+ymd);
     L.push('Start: '+(lg.t0?hms(t0):'[start time]'));
     L.push('Finish: '+(lg.t0&&lg.t1?hms(lg.t1):'[finish time]'));
-    if(lg.t0&&lg.t1)L.push('Duration: '+Math.floor(secs/60)+' min '+(secs%60)+' s');
+    (lg.pauses||[]).forEach(function(q){if(q.e)L.push('Break: '+hms(q.s)+' to '+hms(q.e)+' (left out of the duration)')});
+    try{var vv=lg.vol||volOf(d,lg);if(vv.total)L.push('Total volume: '+fmtKg(vv.total)+(vv.work?' (main-lift working sets '+fmtKg(vv.work)+')':''))}catch(e){}
+    if(lg.t0&&lg.t1)L.push('Duration: '+Math.floor(secs/60)+' min '+(secs%60)+' s'+((lg.pauses||[]).length?' of training':''));
     L.push('Timezone: '+tzName());
     if(!lg.t0)miss.push('start time (tap Start, or Edit times)');else if(!lg.t1)miss.push('finish time (tap Finish session)');
     L.push('Activity: '+(d.lift?'Weightlifting':'Cardio and mobility'));L.push('');
@@ -2114,6 +2145,7 @@ var INFO={
       h+='<div class="optx"><div style="display:flex;justify-content:space-between;font:700 12px var(--body);letter-spacing:.12em;text-transform:uppercase;color:var(--dim)"><span>Optional extras</span><span>only if you are under 45</span></div>';
       ex.forEach(function(id){h+='<div style="margin-top:8px">'+exCard(id,lg)+'</div>'});h+='</div>';
     }
+    if(!lg.skipped)h+=volCard(d,lg);
     if(!lg.skipped)h+=fbBlock(lg);
     if(!lg.skipped)h+='<h2>Notes</h2><textarea data-note="1" placeholder="How it felt, energy, anything odd. Included in your weekly review." aria-label="Workout notes">'+esc(lg.note||'')+'</textarea>';
     h+='<div style="margin-top:18px" class="stack"><button class="cta" type="button" data-act="finish">'+(lg.done?'Update summary':'Finish session')+'</button>'+(lg.skipped||lg.done?'':'<button class="btn w" type="button" data-act="skip">Skip this session</button>')+'</div>';
@@ -2123,18 +2155,23 @@ var INFO={
   function clockCard(lg){
     if(lg.skipped)return '';
     if(!lg.t0)return '<div class="card clock" style="margin-top:14px"><div class="row"><span><b>Not started</b><br><span class="note" style="margin:0">Tap Start when you begin, or it starts with your first ticked set.</span></span><button class="btn s" type="button" data-act="tstart" style="border-color:var(--sig)">Start</button></div></div>';
-    if(!lg.done){var m=Math.max(0,Math.round((Date.now()-lg.t0)/60000)),D0=dayById(U.day);
+    if(!lg.done){var m=Math.max(0,Math.round((Date.now()-lg.t0-pauseIn(lg,lg.t0,Date.now())-awayGap(lg))/60000)),D0=dayById(U.day),op=openPause(lg);
       return '<div class="card clock" style="margin-top:14px"><div class="row"><span><b>Started '+hm(lg.t0)+'</b><br><span class="note" style="margin:0">'+new Date(lg.t0).toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short'})+' · <span id="sofar">'+m+'</span> min so far. The end time is set when you tap Finish.</span></span><button class="linkb" type="button" data-act="tedit">Edit</button></div>'+
-        (D0?'<div class="note" id="eta" aria-live="polite" style="margin:8px 0 0">'+etaText(D0,lg)+'</div>':'')+hrCard(lg)+(U.tedit?timeFields(lg):'')+'</div>'}
+        (D0?'<div class="note" id="eta" aria-live="polite" style="margin:8px 0 0">'+etaText(D0,lg)+'</div>':'')+brkNote(lg)+
+        '<div style="margin-top:10px"><button class="btn s" type="button" data-act="'+(op?'resume':'pause')+'"'+(op?' style="border-color:var(--sig)"':'')+'>'+(op?'Resume session':'Pause session')+'</button></div>'+hrCard(lg)+(U.tedit?timeFields(lg):'')+'</div>'}
     var bt=lg.bt||[];
-    if(bt.length)return '<div class="card clock" style="margin-top:14px"><div class="row"><span><b>'+new Date(lg.t0).toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short',year:'numeric'})+'</b><br><span class="note" style="margin:0">'+hm(lg.t0)+'–'+hm(endOf(lg))+' · '+lg.mins+' min</span></span><button class="linkb" type="button" data-act="tedit">'+(U.tedit?'Close':'Edit times')+'</button></div>'+
+    if(bt.length)return '<div class="card clock" style="margin-top:14px"><div class="row"><span><b>'+new Date(lg.t0).toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short',year:'numeric'})+'</b><br><span class="note" style="margin:0">'+hm(lg.t0)+'–'+hm(endOf(lg))+' · '+lg.mins+' min</span></span><button class="linkb" type="button" data-act="tedit">'+(U.tedit?'Close':'Edit times')+'</button></div>'+brkNote(lg)+
       '<div class="note" style="margin:8px 0 0">'+bt.map(function(x){return esc(x.label)+' '+x.act+' min'+(x.act>x.plan+2?' <span style="color:var(--knee)">(planned '+x.plan+')</span>':'')}).join(' · ')+'</div>'+setsTable(lg)+(U.tedit?timeFields(lg):'')+'</div>';
-    return '<div class="card clock" style="margin-top:14px"><div class="row"><span><b>'+new Date(lg.t0).toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short',year:'numeric'})+'</b><br><span class="note" style="margin:0">'+hm(lg.t0)+'–'+hm(endOf(lg))+' · '+lg.mins+' min</span></span><button class="linkb" type="button" data-act="tedit">'+(U.tedit?'Close':'Edit times')+'</button></div>'+setsTable(lg)+(U.tedit?timeFields(lg):'')+'</div>';
+    return '<div class="card clock" style="margin-top:14px"><div class="row"><span><b>'+new Date(lg.t0).toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short',year:'numeric'})+'</b><br><span class="note" style="margin:0">'+hm(lg.t0)+'–'+hm(endOf(lg))+' · '+lg.mins+' min</span></span><button class="linkb" type="button" data-act="tedit">'+(U.tedit?'Close':'Edit times')+'</button></div>'+brkNote(lg)+setsTable(lg)+(U.tedit?timeFields(lg):'')+'</div>';
   }
+  function brkNote(lg){var ps=(lg.pauses||[]).filter(function(q){return q.e!=null});if(!ps.length)return '';
+    return '<div class="note" style="margin:8px 0 0">'+ps.map(function(q){return 'Break '+hm(q.s)+'–'+hm(q.e)+' ('+Math.round((q.e-q.s)/60000)+' min'+(q.auto?', spotted automatically':'')+')'}).join(' · ')+', left out of your session time.</div>'}
   function timeFields(lg){
     var e=endOf(lg)||Date.now();
     return '<div class="fields" style="grid-template-columns:1.3fr 1fr 1fr;margin-top:10px"><label class="f">Date<input type="date" id="tdate" value="'+ymdOf(lg.t0)+'"></label><label class="f">Start<input type="time" id="tstartin" value="'+hhmm(lg.t0)+'"></label><label class="f">End<input type="time" id="tendin" value="'+hhmm(e)+'"></label></div>'+
-      '<div style="margin-top:10px"><button class="btn w" type="button" data-act="tsave">Save times</button></div><div class="note">Use this if you forgot to start or finish in the app, so WHOOP and your history line up.</div>';
+      '<div style="margin-top:10px"><button class="btn w" type="button" data-act="tsave">Save times</button></div><div class="note">Use this if you forgot to start or finish in the app, so WHOOP and your history line up.</div>'+
+      '<div class="note" style="margin:14px 0 0;color:var(--ink)"><b>Breaks</b> (time away, left out of the session)</div>'+(lg.pauses||[]).filter(function(q){return q.e!=null}).map(function(q,i){return '<div class="row" style="margin-top:6px"><span>'+hm(q.s)+'–'+hm(q.e)+' ('+Math.round((q.e-q.s)/60000)+' min)</span><button class="linkb" type="button" data-act="brkdel" data-i="'+i+'">Remove</button></div>'}).join('')+
+      '<div class="fields" style="grid-template-columns:1fr 1fr;margin-top:8px"><label class="f">Break from<input type="time" id="bfrom"></label><label class="f">Back at<input type="time" id="bto"></label></div><div style="margin-top:8px"><button class="btn w" type="button" data-act="brkadd">Add break</button></div>';
   }
   /* ---------- calendar, day detail and extra workouts ---------- */
   var XTYPES=['Run','Bike','Row','Swim','Jiu-jitsu','Walk','Other'];
@@ -2225,6 +2262,7 @@ var INFO={
     var gs=doneLogs().filter(function(x){return inR(logDate(x.l))}).sort(function(a,b){return a.l.t0-b.l.t0});
     L.push('Gym sessions in this period: '+(gs.map(function(x){var l=x.l,D=dayById(x.id),fb=l.fb||{},ss=l.sets||[],top=ss.filter(function(s){return s.b==='main'&&s.i>=3}).pop();
       return logDate(l)+' '+(D?D.title:x.id)+' '+hhmmss(l.t0)+'-'+hhmmss(endOf(l))+' ('+(l.mins||'?')+' min): '+logSummaryLines(x.k,l).map(strip).join('; ')+
+        (function(){try{var vv=l.vol||volOf(D,l);return vv.total?' | volume '+vv.total+' kg (main-lift working '+vv.work+' kg)':''}catch(e){return ''}})()+
         (fb.feel?' | felt '+FEEL[fb.feel-1].toLowerCase()+(fb.energy?', energy '+ENERGY[fb.energy-1].toLowerCase():'')+(fb.body?', body '+BODY[fb.body-1].toLowerCase():''):'')+
         (l.note?' | note: '+l.note:'')+(l.wh?' | WHOOP strain '+l.wh.strain+', avg HR '+l.wh.avg+', max '+l.wh.max+(l.wh.z?', zone minutes '+l.wh.z.join('/'):''):'')+
         (ss.length?' | '+ss.length+' sets, avg '+fmtSec(avg(ss.map(function(s){return s.e-s.s})))+' per set'+(ss.some(function(s){return s.est})?' (spread evenly, no tick times)':''):'')+
@@ -2428,6 +2466,7 @@ var INFO={
     (function(){var bl=labLines();bl.forEach(function(x){lines.push(x)});
       var ts=trtStats();if(ts.last)lines.push('The athlete is on prescribed '+((S.trt&&S.trt.name)||'TRT')+': this week '+ts.thisWk+' '+ts.u+', last 4 weeks average '+ts.avgWk+' '+ts.u+' a week'+(ts.interval?', usually every '+ts.interval+' days':'')+'. Never suggest changing the dose or timing; you may note patterns (for example energy or recovery across the dosing interval) and suggest raising them with the prescriber.');})();
     (S.events||[]).forEach(function(ev){var c=evCompare(ev);lines.push('Health or life change on '+ev.d+': '+ev.t+'. Averages before ('+c.npre+' days) vs since ('+c.npost+' days): '+(c.rows.map(function(r){return r.n+' '+r.a+' -> '+r.b}).join(', ')||'not enough WHOOP data yet')+(c.energy?'; session energy rating (1-3) '+(c.energy.a!=null?c.energy.a+' -> ':'')+c.energy.b:'')+'. Comment on whether the data supports what the athlete has noticed, and what it means for training.')});
+    (function(){var vh=volHistory();if(vh.length)lines.push('Weekly training volume (weight x reps, kg; deload weeks drop by design): '+vh.map(function(x){return 'cycle '+x.c+' week '+(x.w+1)+' '+x.total+' ('+x.n+' sessions, main-lift working '+x.work+')'}).join('; ')+'.')})();
     lines.push('The app\'s own rule-based flags: '+(A.findings.map(function(f){return f.title}).join('; ')||'none')+'.');
     lines.push('Tasks: 1) Name the two or three most important inefficiencies or imbalances, using height, bodyweight and recovery as context where they matter. 2) For each, give one specific fix that fits inside 45 minutes: say what to swap or trim, not only what to add. 3) Say whether any training max should change now, and why. 4) For any pain note, suggest one alternative exercise that avoids the described painful movement but trains the same area. 5) One recovery or load-management note given the mat training. Do not diagnose injuries; if any pain flag is 4 or higher, tell them to see a physio if it repeats. Be direct and specific to these numbers.');
     return lines.join('\n');
@@ -2451,7 +2490,10 @@ var INFO={
     var k=U.pTab,pts=S.hist.filter(function(x){return x.lift===k});
     var hi=hrInsights();
     var sc=scorecards(),pt=painTimeline(),lr=loadRatio(),ef=z2eff(),sp=sleepPerf();
-    var ins='<h2>Goals</h2><div class="card">'+goalsCard()+'</div>'+(sc.length?'<h2>Scorecard</h2><div class="card">'+scoreTable(sc)+'</div>':'')+
+    var vh=volHistory(),vc=vh.length?vh[vh.length-1]:null,vp=vh.length>1?vh[vh.length-2]:null;
+    var volH='<h2>Training volume</h2><div class="card">'+(vc?'<div class="row"><b>This week: '+fmtKg(vc.total)+'</b><span class="note" style="margin:0">'+vc.n+' sessions'+(vp&&vp.total?' · '+(vc.total>=vp.total?'+':'')+Math.round((vc.total-vp.total)/vp.total*100)+'% on last week':'')+'</span></div>'+
+      (vh.length>=2?line(vh.map(function(x){return x.total}),null,'kg','Weekly volume'):'<div class="note">A weekly chart appears after your second week.</div>')+'<div class="note">Deload weeks are meant to drop. Main-lift working sets this week: '+fmtKg(vc.work)+'.</div>':'<div class="note" style="margin:0">Appears after your first finished session.</div>')+'</div>';
+    var ins=volH+'<h2>Goals</h2><div class="card">'+goalsCard()+'</div>'+(sc.length?'<h2>Scorecard</h2><div class="card">'+scoreTable(sc)+'</div>':'')+
       '<h2>Load and recovery</h2><div class="card"><div class="note" style="margin:0">'+(lr?'Last 7 days of WHOOP strain: '+lr.acute+', against your usual week of '+lr.chronic+' ('+lr.ratio+'×). '+(lr.ratio>1.5?'A big jump: injury risk rises, so ease off.':lr.ratio>1.25?'Higher than usual; watch recovery.':lr.ratio<0.8?'A light week.':'In your normal range.'):'Needs about 10 days of WHOOP strain.')+'</div>'+
       (sp.ok?'<div class="note">On good sleep or recovery days you beat the last-set target by '+sp.g+' reps on average; on poor days by '+sp.b+' ('+sp.ng+' and '+sp.nb+' sessions).</div>':'<div class="note">Sleep against performance: needs 3 sessions on good and 3 on poor recovery days (so far '+sp.g+' and '+sp.b+').</div>')+
       (ef.length>=2?line(ef.slice(-12).map(function(x){return x.v}),null,'W/bpm','Zone 2 watts per heartbeat'):'<div class="note">Cardio efficiency (zone 2 watts per bpm) appears after two zone 2 sessions with watts and heart rate.</div>')+'</div>'+
@@ -2558,14 +2600,23 @@ var INFO={
     if(S.h)S.h=Math.round(+S.h*2.54*10)/10;
     S.unit=to;
   }
-  function touch(lg){var n=Date.now();if(!lg.t0){lg.t0=n;lg.date=today()}lg.tl=n}
+  /* ---------- breaks: time away mid-session is left out of session and set times ---------- */
+  function openPause(lg){var ps=lg.pauses||[];return ps.length&&ps[ps.length-1].e==null?ps[ps.length-1]:null}
+  function pauseIn(lg,a,b){var s=0,now=Date.now();(lg.pauses||[]).forEach(function(p){var ps=p.s,pe=p.e==null?now:p.e,x=Math.max(a,ps),y=Math.min(b,pe);if(y>x)s+=y-x});return s}
+  function activeMins(lg){var e=endOf(lg)||Date.now();return Math.max(1,Math.round((e-lg.t0-pauseIn(lg,lg.t0,e))/60000))}
+  function touch(lg){var n=Date.now();if(!lg.t0){lg.t0=n;lg.date=today()}
+    if(!lg.done){var op=openPause(lg);
+      if(op)op.e=n;
+      // a gap of over 20 minutes between ticks is a break, not rest
+      else if(lg.tl&&n-lg.tl>20*60000){lg.pauses=lg.pauses||[];lg.pauses.push({s:lg.tl,e:Math.max(lg.tl+60000,n-2*60000),auto:1})}}
+    lg.tl=n}
   function ymdOf(ts){var x=new Date(ts);return x.getFullYear()+'-'+('0'+(x.getMonth()+1)).slice(-2)+'-'+('0'+x.getDate()).slice(-2)}
   function hhmm(ts){var x=new Date(ts);return ('0'+x.getHours()).slice(-2)+':'+('0'+x.getMinutes()).slice(-2)}
   function endOf(l){return l.t1||l.tl||l.t0}
   function setTimes(lg,date,start,end){
     var s=new Date(date+'T'+start),e=new Date(date+'T'+end);if(isNaN(s)||isNaN(e))return false;
     if(e<=s)e=new Date(e.getTime()+864e5);
-    lg.t0=s.getTime();lg.t1=e.getTime();lg.tl=lg.t1;lg.date=date;lg.mins=Math.max(1,Math.round((lg.t1-lg.t0)/60000));lg.wh=null;lg.whTry=0;return true}
+    lg.t0=s.getTime();lg.t1=e.getTime();lg.tl=lg.t1;lg.date=date;lg.pauses=(lg.pauses||[]).filter(function(q){return q.s>=lg.t0&&(q.e||0)<=lg.t1});lg.mins=activeMins(lg);lg.wh=null;lg.whTry=0;return true}
   function copyText(txt,done,fallbackId){
     try{navigator.clipboard.writeText(txt).then(done,function(){fb()})}catch(e){fb()}
     function fb(){var box=$(fallbackId);if(box){box.hidden=false;box.value=txt;box.focus();box.select()}}
@@ -2591,6 +2642,11 @@ var INFO={
       if(allW)mainDone(D,lg);else{var id=lkey(D.id);S.hist=S.hist.filter(function(h){return h.id!==id})}
     }
     else if(a==='tstart'){touch(lg)}
+    else if(a==='pause'){if(lg.t0&&!lg.done&&!openPause(lg)){lg.pauses=lg.pauses||[];lg.pauses.push({s:Date.now()})}}
+    else if(a==='resume'){var op2=openPause(lg);if(op2){op2.e=Date.now();lg.tl=op2.e}}
+    else if(a==='brkadd'){var bf=$('bfrom').value,bt2=$('bto').value,bd=ymdOf(lg.t0);if(bf&&bt2){var s2=new Date(bd+'T'+bf+':00').getTime(),e2=new Date(bd+'T'+bt2+':00').getTime();if(e2<s2)e2+=864e5;
+      if(e2>s2&&s2>=lg.t0-60000){lg.pauses=(lg.pauses||[]).filter(function(q){return q.e!=null});lg.pauses.push({s:s2,e:e2});lg.pauses.sort(function(x,y){return x.s-y.s});if(lg.done){lg.mins=activeMins(lg);try{lg.bt=blockTimes(D,lg)}catch(e){}try{buildSets(D,lg)}catch(e){}}}}}
+    else if(a==='brkdel'){var cl=(lg.pauses||[]).filter(function(q){return q.e!=null});cl.splice(+d.i,1);lg.pauses=cl;if(lg.done){lg.mins=activeMins(lg);try{lg.bt=blockTimes(D,lg)}catch(e){}try{buildSets(D,lg)}catch(e){}}}
     else if(a==='tedit'){U.tedit=!U.tedit}
     else if(a==='tsave'){if(!lg.t0)touch(lg);var okT=setTimes(lg,$('tdate').value,$('tstartin').value,lg.done?$('tendin').value:hhmm(Date.now()));
       if(lg.done&&okT){lg.t1=lg.t1;try{buildSets(D,lg)}catch(e){}}if(!lg.done){lg.t1=null;lg.mins=null}U.tedit=false;if(okT&&lg.done)setTimeout(function(){whMatch()},300)}
@@ -2650,7 +2706,7 @@ var INFO={
     else if(a==='alt'){if(d.a)S.alts[d.id]=d.a;else delete S.alts[d.id]}
     else if(a==='cmach'){var c=cardioEntry(d.k,D,d.k.split('-').pop());c.machine=c.machine===d.v?'':d.v}
     else if(a==='seq'){startSeq(d.k==='zone2'?'Zone 2':d.k==='int'?'Intervals':d.k==='sprint'?'Sprints':d.k==='hang'?'Hangs':d.k==='couch'?'Stretch':'Warm-up',seqFor(d.k));if(lg){touch(lg);save()}return}
-    else if(a==='finish'){if(!lg.t0)touch(lg);if(!lg.done){lg.t1=Date.now()}lg.mins=Math.max(1,Math.round((endOf(lg)-lg.t0)/60000));U.tedit=false;progressAccessories(lg);try{lg.bt=blockTimes(D,lg)}catch(e){}try{buildSets(D,lg)}catch(e){}rwFinish(lg);lg.done=true;lg.skipped=false;stopTimer();U.lv=null;U.copied='';setTimeout(function(){ghBackup(true);whSync(true);whMatch()},500);setTimeout(whMatch,2.5*60000);setTimeout(whMatch,10*60000)}
+    else if(a==='finish'){if(!lg.t0)touch(lg);if(!lg.done){lg.t1=Date.now()}lg.mins=activeMins(lg);U.tedit=false;progressAccessories(lg);try{lg.bt=blockTimes(D,lg)}catch(e){}try{buildSets(D,lg)}catch(e){}try{lg.vol=volOf(D,lg)}catch(e){}rwFinish(lg);lg.done=true;lg.skipped=false;stopTimer();U.lv=null;U.copied='';setTimeout(function(){ghBackup(true);whSync(true);whMatch()},500);setTimeout(whMatch,2.5*60000);setTimeout(whMatch,10*60000)}
     else if(a==='copywhoop'){copyText(whoop(D,lg).text,function(){U.copied='whoop';V()},'whoopbox');return}
     else if(a==='skip'){lg.skipped=true;lg.done=false;U.view='today';stopTimer()}
     else if(a==='unskip'){lg.skipped=false}
