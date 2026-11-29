@@ -768,7 +768,7 @@ var INFO={
 </script>
 <script>
 (function(){
-  var KEY='iron-mat-v1',VERSION='5.8 (30 Nov 2026)';
+  var KEY='iron-mat-v1',VERSION='5.9 (30 Nov 2026)';
   var LIFTS=[
     {k:'press',n:'Overhead Press',up:true},{k:'dead',n:'Deadlift',up:false},
     {k:'bench',n:'Bench Press',up:true},{k:'squat',n:'Squat',up:false}
@@ -817,6 +817,11 @@ var INFO={
   function mergeCustom(){Object.keys(S.custom||{}).forEach(function(k){EX[k]=S.custom[k]})}
   mergeCustom();
   setTimeout(function(){migrateReports();
+    // one-time correction: 30 Nov was 32 min of treadmill walking at 6 km/h and 2% incline, with no break
+    try{if(!S.fix1130){Object.keys(S.logs).forEach(function(k){var l=S.logs[k],D=dayById(k.split('-')[2]);if(!D||D.lift||!l.t0||logDate(l)!=='2026-11-30')return;
+      var c=S.cardio[k+'-cond']=S.cardio[k+'-cond']||{};c.d='2026-11-30';c.day=D.id;c.kind='cond';c.mode=c.mode||'zone2';c.type='tm_walk';c.machine='Walking (treadmill)';c.min=32;c.speed=6;c.incline=2;c.dist=3.2;
+      l.ex.cond=l.ex.cond||[];l.ex.cond[0]=true;l.pauses=(l.pauses||[]).filter(function(q){return !q.auto});
+      if(l.done){l.mins=activeMins(l);try{l.bt=blockTimes(D,l)}catch(e){}try{buildSets(D,l)}catch(e){}try{l.vol=volOf(D,l)}catch(e){}}});S.lastCT=S.lastCT||'tm_walk';S.fix1130=1;save()}}catch(e){}
     try{var sn=S.whBodySeen;if(sn&&ymdOf(sn.t)===today()){var tb2=(S.bw||[]).filter(function(x){return x.d===today()})[0];if(!tb2||(!tb2.t&&tb2.w!==sn.w)){addWeight(today(),sn.w,'whoop',null,sn.t);save()}}}catch(e){}
     S.goals=S.goals||{};if(!S.goals.bw&&S.onboarded){S.goals.bw={to:100,from:bwNow()?+bwNow():null,set:today()};save()}
     // sessions finished before set timing existed get an even split of their time across the sets done
@@ -1028,7 +1033,9 @@ var INFO={
   }
   function estAt(k,ds){var best=0,lim=addDays(ds,-42);S.hist.forEach(function(h){if(h.lift===k&&h.d<=ds&&h.d>lim&&h.e>best)best=h.e});if(!best){S.hist.forEach(function(h){if(h.lift===k&&h.d<=ds&&h.e>best)best=h.e})}return best||null}
   function bwAt(ds){var v=null;(S.bw||[]).forEach(function(x){if(x.d<=ds)v=+x.w});return v}
-  function z2eff(){return Object.keys(S.cardio).map(function(k){return S.cardio[k]}).filter(function(c){return c.mode==='zone2'&&num(c.w)&&num(c.hr)}).sort(function(a,b){return a.d<b.d?-1:1}).map(function(c){return {d:c.d,v:Math.round(num(c.w)/num(c.hr)*100)/100}})}
+  function z2eff(kind){var all=Object.keys(S.cardio).map(function(k){return S.cardio[k]}).filter(function(c){return c.mode==='zone2'}).sort(function(a,b){return a.d<b.d?-1:1});
+    var tm=all.filter(function(c){return tmIndex(c)}).map(function(c){return {d:c.d,v:tmIndex(c)}}),w=all.filter(function(c){return num(c.w)&&num(c.hr)}).map(function(c){return {d:c.d,v:Math.round(num(c.w)/num(c.hr)*100)/100}});
+    if(kind==='tm')return tm;if(kind==='w')return w;return tm.length>=w.length?tm:w}
   function effAt(ds){var a=z2eff().filter(function(x){return x.d<=ds}).slice(-3);return a.length?Math.round(avg(a.map(function(x){return x.v}))*100)/100:null}
   function walkAt(ds){var v=null;((S.rw||{}).hist||[]).forEach(function(x){if(x.d<=ds)v=x.lvl});return v}
   function baseDate(){
@@ -1187,7 +1194,7 @@ var INFO={
     var tot=(now-lg.t0-pauseIn(lg,lg.t0,now))/60000+left;
     return {plan:plan,bl:bl,doneM:doneM,rate:r,left:Math.round(left),eta:now+left*60000,tot:Math.round(tot),judged:doneM>=4};
   }
-  function awayGap(lg){return !lg.done&&!openPause(lg)&&lg.tl&&Date.now()-lg.tl>20*60000?Date.now()-lg.tl:0}
+  function awayGap(lg){var ref=Math.max(lg.tl||0,Math.min(lg.tmrEnd||0,Date.now()));return !lg.done&&!openPause(lg)&&ref&&Date.now()-ref>20*60000?Date.now()-ref:0}
   function etaText(d,lg){
     var gp=awayGap(lg);if(gp)return '<b>Away since '+hm(lg.tl)+'?</b> That time is left out of your session once you tick your next set. If you were training without ticking, Edit times can set it right.';
     var op=openPause(lg);if(op)return '<b>Paused since '+hm(op.s)+'.</b> Tap Resume, or just tick your next set when you are back. The break is left out of your session time.';
@@ -1482,7 +1489,10 @@ var INFO={
   /* ---------- timer engine ---------- */
   var T={ph:[],i:0,end:0,iv:null,title:''};
   function vib(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
-  function startSeq(title,phases){T.ph=phases;T.title=title;begin(0)}
+  function startSeq(title,phases){T.ph=phases;T.title=title;
+    // while a timer runs you are training, so time on it is never counted as a break
+    try{var D1=U.day&&dayById(U.day),lg1=D1&&S.logs[lkey(U.day)];if(lg1&&!lg1.done){var tot=phases.reduce(function(s,x){return s+(x.s||0)},0);lg1.tmrEnd=Math.max(lg1.tmrEnd||0,Date.now()+tot*1000+5*60000);save()}}catch(e){}
+    begin(0)}
   function begin(i){
     T.i=i;var p=T.ph[i];T.end=Date.now()+p.s*1000;T.t0=Date.now();
     $('timer').className='on'+(p.hard?' hard':'');
@@ -1670,17 +1680,71 @@ var INFO={
 
   /* ---------- cardio ---------- */
   var MACH=['BikeErg','Echo bike','Rower','Treadmill','Other'];
+  /* ---------- cardio types: what you did, the settings you used, and the WHOOP activity it is ---------- */
+  var CT=[{k:'tm_walk',n:'Walking (treadmill)',w:'Walking',f:'tm'},{k:'tm_run',n:'Running (treadmill)',w:'Running',f:'tm'},{k:'walk',n:'Walking (outdoors)',w:'Walking',f:'out'},{k:'run',n:'Running (outdoors)',w:'Running',f:'out'},
+    {k:'recumbent',n:'Recumbent bike',w:'Cycling',f:'bike'},{k:'bike',n:'Upright bike or BikeErg',w:'Cycling',f:'bike'},{k:'assault',n:'Assault or Echo bike',w:'Assault Bike',f:'bike'},{k:'row',n:'Rower',w:'Rowing',f:'row'},
+    {k:'elliptical',n:'Elliptical',w:'Elliptical',f:'bike'},{k:'stairs',n:'Stair climber',w:'Stairmaster',f:'stairs'},{k:'ski',n:'SkiErg',w:'Functional Fitness',f:'row'},{k:'other',n:'Other',w:'Activity',f:'other'}];
+  function ctype(c){if(!c)return '';if(c.type)return c.type;return {Treadmill:'tm_walk',BikeErg:'bike','Echo bike':'assault',Rower:'row',Other:'other'}[c.machine]||''}
+  function ctInfo(k){return CT.filter(function(x){return x.k===k})[0]||null}
+  function tmIndex(c){
+    // treadmill work per heartbeat: estimated oxygen cost of the speed and incline (ACSM equations) divided by average heart rate
+    var sp=num(c.speed),g=(num(c.incline)||0)/100,hr=num(c.hr);if(!sp||!hr)return null;var v=sp*1000/60,run=ctype(c)==='tm_run'||sp>=7.5;
+    var vo2=run?3.5+0.2*v+0.9*v*g:3.5+0.1*v+1.8*v*g;return Math.round(vo2/hr*1000)/10;
+  }
+  function cHR(c,lg){
+    // average heart rate for the cardio: typed, else live heart rate during it, else WHOOP's session average
+    var hr=num(c&&c.hr);if(hr!=null)return {v:hr,src:'typed'};
+    if(lg&&lg.hrs&&lg.hrs.length&&lg.sets){var s=lg.sets.filter(function(x){return x.b==='cond'||x.b==='sprint'})[0];if(s){var h=hrIn(lg,lg.t0+s.s*1000,lg.t0+s.e*1000);if(h)return {v:h.avg,max:h.max,src:'live'}}}
+    if(lg&&lg.wh&&lg.wh.avg)return {v:lg.wh.avg,max:lg.wh.max,src:'whoop'};
+    return null;
+  }
+  function lastOfType(ty,exceptKey){var ks=Object.keys(S.cardio).filter(function(k){var c=S.cardio[k];return k!==exceptKey&&ctype(c)===ty&&(c.speed||c.w||c.lvl||c.hr||c.min)}).sort(function(a,b){return (S.cardio[a].d||'')<(S.cardio[b].d||'')?-1:1});return ks.length?{k:ks[ks.length-1],c:S.cardio[ks[ks.length-1]]}:null}
+  function cardioPlan(mode,ty,c,lg){
+    // the next session's settings from this one's settings and heart rate
+    var info=ctInfo(ty)||{f:'other'},b=band(mode),h=cHR(c,lg),hr=h?(mode==='int'&&h.max?h.max:h.v):null,sp=num(c.speed),inc=num(c.incline),t={},why='',L=b?b[0]+'–'+b[1]:'';
+    var was=info.f==='tm'&&sp!=null?fmt(sp)+' km/h at '+fmt(inc||0)+'%':num(c.w)!=null?fmt(num(c.w))+' W':num(c.lvl)!=null?'level '+fmt(num(c.lvl)):'';
+    var hrTxt=hr!=null?(mode==='int'?'peak ':'average ')+hr+' bpm'+(h.src==='whoop'?' (WHOOP session average)':''):'';
+    if(mode==='sprint')return cardioAdvice(mode,c,lg);
+    if(info.f==='tm'&&sp!=null){var walk=ty!=='tm_run'&&sp<7.5;inc=inc||0;
+      if(hr==null){t={speed:sp,incline:Math.min(15,inc+0.5)};why='No heart rate for last time, so a small step: +0.5% incline. Add your average heart rate for a better target.'}
+      else if(b&&hr<b[0]){var gap=b[0]-hr,st=gap>=15?2:gap>=8?1.5:1;
+        if(walk){if(inc+st<=12)t={speed:sp,incline:inc+st};else t={speed:Math.min(6.8,Math.round((sp+0.3)*10)/10),incline:12}}
+        else t={speed:Math.round((sp+(gap>=10?0.5:0.3))*10)/10,incline:inc};
+        why='Last time '+was+' gave '+hrTxt+', below your '+L+' target, so '+(walk?(t.speed>sp?'add speed':'add '+st+'% incline'):'add speed')+'.'}
+      else if(b&&hr<=b[1]){if(hr<b[0]+6){t=walk?{speed:sp,incline:Math.min(12,inc+0.5)}:{speed:Math.round((sp+0.1)*10)/10,incline:inc};why='Last time '+was+' gave '+hrTxt+', at the low end of '+L+', so a small step up.'}
+        else{t={speed:sp,incline:inc};why='Last time '+was+' gave '+hrTxt+', right in your '+L+' target. Keep it the same: as you get fitter your heart rate will settle lower, and then the incline goes up.'}}
+      else if(b){t=walk&&inc>0?{speed:sp,incline:Math.max(0,inc-1)}:{speed:Math.max(3,Math.round((sp-0.3)*10)/10),incline:inc};why='Last time '+was+' gave '+hrTxt+', above your '+L+' target, so ease off a little.'}
+      if(b){t.hrLo=b[0];t.hrHi=b[1]}
+      return {t:t,why:why,have:true};
+    }
+    var ad=cardioAdvice(mode,Object.assign({},c,{hr:hr!=null?hr:c.hr,machine:''}),lg);if(was&&hrTxt)ad.why='Last time '+was+' gave '+hrTxt+'. '+ad.why;return ad;
+  }
+  function planText(t,ty){var info=ctInfo(ty)||{},p=[];if(t.speed!=null)p.push(fmt(t.speed)+' km/h');if(t.incline!=null)p.push(fmt(t.incline)+'% incline');if(t.w!=null)p.push(fmt(t.w)+' W');if(t.lvl!=null)p.push('level '+fmt(t.lvl));
+    return p.join(' at ').replace(' km/h at ',' km/h at ')+(t.hrLo?', heart rate '+t.hrLo+'–'+t.hrHi:'')}
+  function cardioSetup(d,kind,lg){
+    var key=cKey(d,kind),c=S.cardio[key]||{},mode=kind==='sprint'?'sprint':Prog.condMode(S.week)==='intervals'?'int':'zone2';
+    var ty=ctype(c)||S.lastCT||'',info=ctInfo(ty),h='<div class="card" style="margin-top:10px"><label class="f">What are you doing?<select data-ctype="'+key+'" style="font-size:16px;padding:10px;border-radius:10px;background:var(--bg);color:var(--ink);border:1px solid var(--line)"><option value="">Choose…</option>'+
+      CT.map(function(x){return '<option value="'+x.k+'"'+(x.k===ty?' selected':'')+'>'+x.n+'</option>'}).join('')+'</select></label>';
+    if(info){var prev=lastOfType(ty,key);
+      if(prev){var lgp=S.logs[prev.k.split('-').slice(0,3).join('-')],pl=cardioPlan(mode,ty,prev.c,lgp);
+        if(pl.have)h+='<div class="nexttgt"><b>Today’s target:</b> '+esc(planText(pl.t,ty))+'. '+esc(pl.why)+(info.f==='tm'||pl.t.lvl!=null||pl.t.w!=null?' <button type="button" class="linkb" data-act="cuse" data-k="'+key+'" data-t="'+esc(JSON.stringify(pl.t))+'">Use these</button>':'')+'</div>'}
+      else h+='<div class="note">First '+esc(info.n.toLowerCase())+' session: pick a pace you can hold while breathing through your nose. The app sets targets from here.</div>';
+      if(info.f==='tm')h+='<div class="fields" style="grid-template-columns:1fr 1fr;margin-top:8px">'+cf(key,'speed','Speed km/h',c.speed)+cf(key,'incline','Incline %',c.incline)+'</div><div class="note">Change these if you change the treadmill mid-session; the average is what matters.</div>';
+      else if(info.f==='bike'||info.f==='stairs'||info.f==='row')h+='<div class="fields" style="grid-template-columns:1fr 1fr;margin-top:8px">'+cf(key,'lvl',info.f==='row'?'Damper':'Level / resistance',c.lvl)+'<span></span></div>';
+    }
+    return h+'</div>';
+  }
   function cKey(d,kind){return lkey(d.id)+'-'+kind}
+  function lkeyOf(lg){var k=null;Object.keys(S.logs).forEach(function(x){if(S.logs[x]===lg)k=x});return k}
   function cardioCard(d,kind,lg){
     var key=cKey(d,kind),c=S.cardio[key]||{},iv=kind==='cond'&&Prog.condMode(S.week)==='intervals',ph=U.photo[key]||'';
-    var h='<div class="card" style="margin-top:10px"><div class="row"><b style="font:700 18px var(--display);text-transform:uppercase">Machine stats</b>'+(c.src==='photo'?'<span class="pill">Read from photo</span>':'')+'</div><div class="chips">';
-    MACH.forEach(function(m){h+='<button type="button" class="chip" data-act="cmach" data-k="'+key+'" data-v="'+m+'" aria-pressed="'+(c.machine===m)+'">'+m+'</button>'});
-    var tm=c.machine==='Treadmill';
-    h+='</div><div class="fields" style="grid-template-columns:1fr 1fr 1fr">'+
-      cf(key,'min','Minutes',c.min)+cf(key,'dist','Distance km',c.dist)+cf(key,'cal','Calories',c.cal)+
-      (tm?cf(key,'speed','Speed km/h',c.speed)+cf(key,'incline','Incline %',c.incline):cf(key,'w','Avg watts',c.w)+cf(key,'lvl','Level / damper',c.lvl))+cf(key,'hr','Avg HR',c.hr)+
-      '</div><div class="fields" style="grid-template-columns:1fr 1fr 1fr">'+cf(key,'mhr','Max HR',c.mhr)+'<span></span><span></span></div>'+
-      nextCardio(kind==='sprint'?'sprint':iv?'int':'zone2',c,lg)+
+    var ty=ctype(c),info=ctInfo(ty)||{f:'other'},mode=c.mode||(kind==='sprint'?'sprint':iv?'int':'zone2'),hh=cHR(c,lg),ti=tmIndex(c);
+    var h='<div class="card" style="margin-top:10px"><div class="row"><b style="font:700 18px var(--display);text-transform:uppercase">Results</b>'+(c.src==='photo'?'<span class="pill">Read from photo</span>':'')+'</div>';
+    h+='<div class="fields" style="grid-template-columns:1fr 1fr 1fr">'+cf(key,'min','Minutes',c.min)+cf(key,'dist','Distance km',c.dist)+cf(key,'cal','Calories',c.cal)+
+      (info.f==='bike'||info.f==='row'?cf(key,'w','Avg watts',c.w):'<span></span>')+cf(key,'hr','Avg HR',c.hr)+cf(key,'mhr','Max HR',c.mhr)+'</div>'+
+      (!num(c.hr)&&hh?'<div class="note">No average heart rate typed: using '+(hh.src==='live'?'your live heart rate during the cardio, '+hh.v+' bpm':'WHOOP’s whole-session average, '+hh.v+' bpm, which includes the other exercises')+'.</div>':'')+
+      (ti?'<div class="note">Treadmill fitness index: <b>'+ti+'</b>. It rises as the same speed and incline cost you fewer heartbeats.</div>':'')+
+      ((num(c.speed)||num(c.w)||num(c.lvl))&&(hh||mode==='sprint')?(function(){var pl=cardioPlan(mode,ty,c,lg);return pl.have?'<div class="nexttgt"><b>Next time:</b> '+esc(planText(pl.t,ty))+'. '+esc(pl.why)+'</div>':''})():'')+
       '<label class="btn w photo" style="margin-top:10px;display:flex;align-items:center;justify-content:center;gap:8px">'+(c.photo?'Retake photo of the screen':'Take a photo of the screen')+'<input type="file" accept="image/*" capture="environment" data-photo="'+key+'" hidden></label>'+
       '<div class="note" id="ph-'+key+'">'+esc(ph||(c.read?'Numbers read from your photo. Check them and correct anything wrong.':c.photo?'Photo saved. Any blanks are filled in by the Sunday review.':'Take a photo at the end of the session and the app reads the numbers for you, or type them in.'))+'</div></div>';
     return h;
@@ -2071,7 +2135,8 @@ var INFO={
     var slots=lg.sets&&lg.sets.length?lg.sets.map(function(x){return {b:x.b,i:x.i,t:t0+x.e*1000}}):setSlots(d,lg).map(function(x){return {b:x.b,i:x.i,t:x.e}});
     function partOf(b,i){if(parts.length<2)return 0;var sl=slots.filter(function(x){return x.b===b&&x.i===i})[0],t=sl?sl.t:t1;
       for(var j=0;j<parts.length;j++)if(t<=parts[j].e+60000)return j;return parts.length-1}
-    var act=d.lift?'Weightlifting':'Functional Fitness',secs=Math.max(0,Math.round((t1-t0-pauseIn(lg,t0,t1))/1000));
+    var cc0=S.cardio[cKey(d,'cond')]||S.cardio[lkeyOf(lg)+'-cond']||{},cti=ctInfo(ctype(cc0)),cmin=num(cc0.min)||(lg.ex.cond&&lg.ex.cond[0]?Prog.condMin(S.week):0),totMin=Math.max(1,activeMins(lg));
+    var act=d.lift?'Weightlifting':cti&&cmin>=totMin*0.5?cti.w:'Functional Fitness',secs=Math.max(0,Math.round((t1-t0-pauseIn(lg,t0,t1))/1000));
     if(!lg.t0)miss.push('start time (tap Start, or Edit times)');else if(!lg.t1)miss.push('finish time (tap Finish session)');
     // instructions that answer WHOOP's questions up front
     if(parts.length>1){
@@ -2087,6 +2152,7 @@ var INFO={
     }
     if(lg.t0&&lg.t1)L.push('Training time: '+Math.round(secs/60)+' min'+(br.length?' (breaks excluded)':''));
     try{var vv=lg.vol||volOf(d,lg);if(vv.total)L.push('Total volume: '+fmtKg(vv.total)+(vv.work?' (main-lift working sets '+fmtKg(vv.work)+')':''))}catch(err){}
+    if(!d.lift&&cti&&act===cti.w)L.push('Activity type: '+cti.w+'. This session was mainly '+cmin+' minutes of '+cti.n.toLowerCase()+'; the short mobility work listed below is part of the same activity, so please log the whole session as '+cti.w+', not as functional fitness or weightlifting.');
     L.push('Times are rounded to whole minutes. Reps are the actual reps done. Warm-up sets are labelled.');
     function exLines(rid,pi){
       var e=EX[rid],r=rng(e.reps),out=[],cnt=nSets(e,d.id),k=0;
@@ -2114,10 +2180,10 @@ var INFO={
         else if(b.t==='cond'||b.t==='sprint'){
           if(!(lg.ex[b.t]||[])[0]||partOf(b.t,0)!==pi)return;var c=S.cardio[cKey(d,b.t)]||{},ls=[];
           if(b.t==='sprint')ls.push(Prog.rounds(S.cycle,S.heavy)+' rounds: 10 s all-out, 50 s easy');
-          else ls.push(Prog.condMode(S.week)==='intervals'?'4 × 4 min hard, 3 min easy between':'Steady zone 2, '+Prog.condMin(S.week)+' min');
-          var st=[];if(c.min)st.push(c.min+' min');if(c.dist)st.push(c.dist+' km');if(c.w)st.push('avg '+c.w+' W');if(c.hr)st.push('avg HR '+c.hr);if(c.cal)st.push(c.cal+' cal');
-          if(st.length)ls.push('Machine: '+(c.machine||'')+(c.machine?', ':'')+st.join(', '));else miss.push((b.t==='sprint'?'Sprints':'Cardio')+' has no machine stats');
-          add(b.t==='sprint'?'Bike sprints':(c.machine||'Bike or rower')+' '+(Prog.condMode(S.week)==='intervals'?'intervals':'zone 2'),ls);
+          else ls.push((c.mode||(Prog.condMode(S.week)==='intervals'?'int':'zone2'))==='int'?'4 × 4 min hard, 3 min easy between':'Steady zone 2');
+          var st=[];if(c.min)st.push(c.min+' min');if(c.speed!=null&&c.speed!=='')st.push(c.speed+' km/h');if(c.incline!=null&&c.incline!=='')st.push(c.incline+'% incline');if(c.dist)st.push(c.dist+' km');if(c.w)st.push('avg '+c.w+' W');if(c.lvl)st.push('level '+c.lvl);if(c.hr)st.push('avg HR '+c.hr);if(c.cal)st.push(c.cal+' cal');
+          var ci2=ctInfo(ctype(c));if(st.length)ls.push(st.join(', '));else miss.push((b.t==='sprint'?'Sprints':'Cardio')+' has no stats (minutes, speed and incline, or watts)');
+          add(b.t==='sprint'?'Bike sprints':(ci2?ci2.n:'Cardio')+' ('+((c.mode||(Prog.condMode(S.week)==='intervals'?'int':'zone2'))==='int'?'intervals':'zone 2')+')',ls);
         }
       });
       extrasOf(d).forEach(function(id){var ls=exLines(exId(id),pi);if(ls)add(EX[exId(id)].n,ls)});
@@ -2245,8 +2311,8 @@ var INFO={
       }else if(b.t==='cond'){
         var iv=Prog.condMode(S.week)==='intervals',fl=lg.ex.cond||[];
         h+='<div class="blk"><div class="hd"><span>'+b.label+'</span><span>≈ '+Prog.condMin(S.week)+' min</span></div><div class="card ex"><div class="row"><span class="nm">'+(iv?'Aerobic intervals':'Zone 2 base')+'</span><span class="row" style="gap:8px"><span class="rx">'+(iv?'4 × 4 min':Prog.condMin(S.week)+' min')+'</span>'+qBtn(iv?'int':'zone2')+'</span></div>'+
-        '<div class="note" style="margin-top:4px">'+(iv?'BikeErg, Echo bike or rower. Four 4-minute efforts at 85–95% of max heart rate with 3-minute easy breaks at about 70%.':'BikeErg, Echo bike or rower. Nasal breathing only, heart rate 130–145 bpm. Builds the engine without beating up the joints.')+(S.week===3?' Keep it easy this week.':'')+'</div>'+
-        '<div style="margin-top:10px"><button class="btn s" type="button" data-act="seq" data-k="'+(iv?'int':'zone2')+'">Start timer</button></div><div class="dots"><button type="button" class="dot" style="width:auto;padding:0 18px" data-act="xs" data-id="cond" data-i="0" aria-pressed="'+(!!fl[0])+'">Done</button></div>'+cardioCard(d,'cond',lg)+'</div></div>';
+        '<div class="note" style="margin-top:4px">'+(iv?'Any machine. Four 4-minute efforts at 85–95% of max heart rate with 3-minute easy breaks at about 70%.':'Treadmill walk, bike or rower. Nasal breathing only, heart rate 130–145 bpm. Builds the engine without beating up the joints.')+(S.week===3?' Keep it easy this week.':'')+'</div>'+
+        cardioSetup(d,'cond',lg)+'<div style="margin-top:10px"><button class="btn s" type="button" data-act="seq" data-k="'+(iv?'int':'zone2')+'">Start timer</button></div><div class="dots"><button type="button" class="dot" style="width:auto;padding:0 18px" data-act="xs" data-id="cond" data-i="0" aria-pressed="'+(!!fl[0])+'">Done</button></div>'+cardioCard(d,'cond',lg)+'</div></div>';
       }else if(b.t==='sprint'){
         var n=Prog.rounds(S.cycle,S.heavy),fs=lg.ex.sprint||[];
         h+='<div class="blk"><div class="hd"><span>'+b.label+'</span><span>≈ '+(n+1)+' min</span></div><div class="card ex"><div class="row"><span class="nm">Echo bike sprints</span><span class="row" style="gap:8px"><span class="rx">'+n+' × 10 s</span>'+qBtn('sprint')+'</span></div>'+
@@ -2385,7 +2451,7 @@ var INFO={
     var ow=(S.whw||[]).filter(function(w){return inR(w.d)&&!matchedWh(w)});
     L.push('Other WHOOP activities in this period (jiu-jitsu and so on): '+(ow.map(function(w){return w.d+' '+w.sport+' '+w.min+' min, strain '+w.strain+(w.avg?', avg HR '+w.avg+', max '+w.max:'')}).join('; ')||'none')+'.');
     var xs=(S.extra||[]).filter(function(e){return inR(e.d)});if(xs.length)L.push('Extra workouts logged: '+xs.map(function(e){return e.d+' '+e.type+(e.min?' '+e.min+' min':'')+(e.dist?' '+e.dist+' km':'')+(e.rpe?' effort '+e.rpe+'/10':'')+(e.note?' ('+e.note+')':'')}).join('; ')+'.');
-    var cds=Object.keys(S.cardio).map(function(k){return S.cardio[k]}).filter(function(c){return inR(c.d)});if(cds.length)L.push('Cardio machine data: '+cds.map(function(c){return c.d+' '+c.mode+(c.machine?' '+c.machine:'')+(c.min?' '+c.min+' min':'')+(c.w?' '+c.w+' W':'')+(c.hr?' avg HR '+c.hr:'')}).join('; ')+'.');
+    var cds=Object.keys(S.cardio).map(function(k){return S.cardio[k]}).filter(function(c){return inR(c.d)});if(cds.length)L.push('Cardio machine data: '+cds.map(function(c){var ci=ctInfo(ctype(c)),ti=tmIndex(c);return c.d+' '+c.mode+' '+(ci?ci.n:(c.machine||''))+(c.min?' '+c.min+' min':'')+(c.speed?' '+c.speed+' km/h':'')+(c.incline!=null&&c.incline!==''?' '+c.incline+'% incline':'')+(c.w?' '+c.w+' W':'')+(c.lvl?' level '+c.lvl:'')+(c.hr?' avg HR '+c.hr:'')+(ti?' treadmill fitness index '+ti:'')}).join('; ')+'. For treadmill work, the same speed and incline at a lower heart rate (a higher fitness index) means fitter; comment on that trend and give the next session’s speed and incline.');
     var pn=S.pain.filter(function(x){return inR(x.d)});L.push('Pain flags in this period: '+(pn.map(function(x){return x.d+' '+x.part+(x.side?' '+x.side:'')+' '+x.v+'/10 on '+x.ex+(x.addr?' (addressing)':' (short-term)')+(x.trig?', caused by '+x.trig:'')+(x.note?': '+x.note:'')}).join('; ')||'none')+'.');
     var iss=(S.issues||[]).filter(function(is){return is.active||inR(is.resolved)});if(iss.length)L.push('Issues being addressed: '+iss.map(function(is){var wa=weekAvgs(is),dr=issueDrill(is);return is.part+(is.side?' '+is.side:'')+' since '+is.start+' (linked: '+is.exNames.join(', ')+'), drill '+(dr?EX[dr].n+' level '+((is.lvl||0)+1):'none (knee: warm-up covers it)')+', weekly pain '+wa.map(function(x){return x.v}).join(' > ')+' ('+trendWord(wa)+')'+(is.active?'':', resolved '+is.resolved)}).join('; ')+'.');
     var dz=(S.doses||[]).filter(function(x){return inR(ymdOf(x.t))});if(dz.length)L.push('Doses logged in this period ('+((S.trt&&S.trt.name)||'TRT')+', as prescribed): '+dz.map(function(x){return ymdOf(x.t)+' '+hhmm(x.t)+' '+x.amount+' '+x.unit+(x.site?' '+x.site:'')}).join('; ')+'.');
@@ -2613,7 +2679,7 @@ var INFO={
     var ins=volH+'<h2>Goals</h2><div class="card">'+goalsCard()+'</div>'+(sc.length?'<h2>Scorecard</h2><div class="card">'+scoreTable(sc)+'</div>':'')+
       '<h2>Load and recovery</h2><div class="card"><div class="note" style="margin:0">'+(lr?'Last 7 days of WHOOP strain: '+lr.acute+', against your usual week of '+lr.chronic+' ('+lr.ratio+'×). '+(lr.ratio>1.5?'A big jump: injury risk rises, so ease off.':lr.ratio>1.25?'Higher than usual; watch recovery.':lr.ratio<0.8?'A light week.':'In your normal range.'):'Needs about 10 days of WHOOP strain.')+'</div>'+
       (sp.ok?'<div class="note">On good sleep or recovery days you beat the last-set target by '+sp.g+' reps on average; on poor days by '+sp.b+' ('+sp.ng+' and '+sp.nb+' sessions).</div>':'<div class="note">Sleep against performance: needs 3 sessions on good and 3 on poor recovery days (so far '+sp.g+' and '+sp.b+').</div>')+
-      (ef.length>=2?line(ef.slice(-12).map(function(x){return x.v}),null,'W/bpm','Zone 2 watts per heartbeat'):'<div class="note">Cardio efficiency (zone 2 watts per bpm) appears after two zone 2 sessions with watts and heart rate.</div>')+'</div>'+
+      (ef.length>=2?line(ef.slice(-12).map(function(x){return x.v}),null,z2eff('tm').length>=z2eff('w').length?'':'W/bpm',z2eff('tm').length>=z2eff('w').length?'Zone 2 treadmill fitness index (higher is fitter)':'Zone 2 watts per heartbeat'):'<div class="note">Cardio efficiency appears after two zone 2 sessions with heart rate and either speed and incline, or watts.</div>')+'</div>'+
       (pt.length?'<h2>Pain by body part</h2><div class="card">'+pt.map(function(x){return '<div class="row" style="margin-top:6px"><span>'+esc(x.part)+'</span><span class="note" style="margin:0">'+x.weeks.map(function(v){return v==null?'·':v}).join(' ')+' · <b>'+x.trend+'</b></span></div>'}).join('')+'<div class="note">Average pain per week, oldest to newest over the last 6 weeks.</div></div>':'');
     var h='<h1>Progress</h1><h2>Calendar</h2>'+calCard()+ins+'<h2>Heart rate and effort</h2><div class="card">'+(hi.length?hi.map(function(t){return '<div class="note" style="margin:0 0 8px;color:var(--ink)">• '+esc(t)+'</div>'}).join(''):'<div class="note" style="margin:0">Nothing notable yet. After a few weeks this shows changes in peak heart rate on your top sets, recovery between sets, time per set, WHOOP strain per minute, resting heart rate and HRV, but only when something has moved.</div>')+'</div>'+'<h2>Strength</h2><p class="note" style="margin:0 0 8px">Estimated max from your best set each session. Orange dots are new records.</p><div class="chips">';
     LIFTS.forEach(function(L){h+='<button type="button" class="chip" data-act="ptab" data-k="'+L.k+'" aria-pressed="'+(L.k===k)+'">'+L.n+'</button>'});
@@ -2728,7 +2794,7 @@ var INFO={
     if(!lg.done){var op=openPause(lg);
       if(op)op.e=n;
       // a gap of over 20 minutes between ticks is a break, not rest
-      else if(lg.tl&&n-lg.tl>20*60000){lg.pauses=lg.pauses||[];lg.pauses.push({s:lg.tl,e:Math.max(lg.tl+60000,n-2*60000),auto:1})}}
+      else{var ref=Math.max(lg.tl||0,Math.min(lg.tmrEnd||0,n));if(ref&&n-ref>20*60000){lg.pauses=lg.pauses||[];lg.pauses.push({s:ref,e:Math.max(ref+60000,n-2*60000),auto:1})}}}
     lg.tl=n}
   function ymdOf(ts){var x=new Date(ts);return x.getFullYear()+'-'+('0'+(x.getMonth()+1)).slice(-2)+'-'+('0'+x.getDate()).slice(-2)}
   function hhmm(ts){var x=new Date(ts);return ('0'+x.getHours()).slice(-2)+':'+('0'+x.getMinutes()).slice(-2)}
@@ -2825,6 +2891,7 @@ var INFO={
     else if(a==='iclose'){U.info=null;cancelAnimationFrame(AN.raf)}
     else if(a==='ibg'){if(ev.target===b){U.info=null;cancelAnimationFrame(AN.raf)}else return}
     else if(a==='alt'){if(d.a)S.alts[d.id]=d.a;else delete S.alts[d.id]}
+    else if(a==='cuse'){var cu=cardioEntry(d.k,D,d.k.split('-').pop()),tt={};try{tt=JSON.parse(d.t)}catch(e){};['speed','incline','w','lvl'].forEach(function(f){if(tt[f]!=null)cu[f]=tt[f]})}
     else if(a==='cmach'){var c=cardioEntry(d.k,D,d.k.split('-').pop());c.machine=c.machine===d.v?'':d.v}
     else if(a==='seq'){startSeq(d.k==='zone2'?'Zone 2':d.k==='int'?'Intervals':d.k==='sprint'?'Sprints':d.k==='hang'?'Hangs':d.k==='couch'?'Stretch':'Warm-up',seqFor(d.k));if(lg){touch(lg);save()}return}
     else if(a==='finish'){if(!lg.t0)touch(lg);if(!lg.done){lg.t1=Date.now()}lg.mins=activeMins(lg);U.tedit=false;progressAccessories(lg);try{lg.bt=blockTimes(D,lg)}catch(e){}try{buildSets(D,lg)}catch(e){}try{lg.vol=volOf(D,lg)}catch(e){}rwFinish(lg);lg.done=true;lg.skipped=false;stopTimer();U.lv=null;U.copied='';setTimeout(function(){ghBackup(true);whSync(true);whMatch()},500);setTimeout(whMatch,2.5*60000);setTimeout(whMatch,10*60000)}
@@ -2895,7 +2962,7 @@ var INFO={
     save();V();
   });
   document.addEventListener('keydown',function(ev){if(ev.key==='Escape'&&(U.pf||U.sw||U.info||U.xw||U.cal)){U.pf=null;U.sw=null;U.info=null;U.xw=null;U.cal=null;cancelAnimationFrame(AN.raf);V()}});
-  document.addEventListener('change',function(ev){var t=ev.target;if(t.dataset&&t.dataset.photo)onPhoto(t);if(t.dataset&&t.dataset.labfile)onLabFile(t)});
+  document.addEventListener('change',function(ev){var t=ev.target;if(t.dataset&&t.dataset.ctype){var Dk=dayById(U.day),cc=cardioEntry(t.dataset.ctype,Dk,t.dataset.ctype.split('-').pop()),ci=ctInfo(t.value);cc.type=t.value;cc.machine=ci?ci.n:'';if(t.value)S.lastCT=t.value;save();V();return}if(t.dataset&&t.dataset.photo)onPhoto(t);if(t.dataset&&t.dataset.labfile)onLabFile(t)});
   document.addEventListener('input',function(ev){
     var t=ev.target,v=parseFloat(t.value),D=U.day?dayById(U.day):null,lg=D&&U.view==='session'?getLog(D.id):null;
     if(t.dataset.ex){S.ex[t.dataset.ex][t.dataset.f]=t.value===''?'':v;save();onbOut()}
