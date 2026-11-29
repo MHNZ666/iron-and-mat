@@ -767,7 +767,7 @@ var INFO={
 </script>
 <script>
 (function(){
-  var KEY='iron-mat-v1',VERSION='5.6.5 (29 Nov 2026)';
+  var KEY='iron-mat-v1',VERSION='5.7 (29 Nov 2026)';
   var LIFTS=[
     {k:'press',n:'Overhead Press',up:true},{k:'dead',n:'Deadlift',up:false},
     {k:'bench',n:'Bench Press',up:true},{k:'squat',n:'Squat',up:false}
@@ -1030,19 +1030,24 @@ var INFO={
   function z2eff(){return Object.keys(S.cardio).map(function(k){return S.cardio[k]}).filter(function(c){return c.mode==='zone2'&&num(c.w)&&num(c.hr)}).sort(function(a,b){return a.d<b.d?-1:1}).map(function(c){return {d:c.d,v:Math.round(num(c.w)/num(c.hr)*100)/100}})}
   function effAt(ds){var a=z2eff().filter(function(x){return x.d<=ds}).slice(-3);return a.length?Math.round(avg(a.map(function(x){return x.v}))*100)/100:null}
   function walkAt(ds){var v=null;((S.rw||{}).hist||[]).forEach(function(x){if(x.d<=ds)v=x.lvl});return v}
+  function baseDate(){
+    // your starting point: the first day with a logged lift or weigh-in
+    var ds=[];S.hist.forEach(function(h){if(h.d)ds.push(h.d)});(S.bw||[]).forEach(function(x){ds.push(x.d)});ds.sort();return ds[0]||today();
+  }
+  function startAt(fn){var b=baseDate(),v=null;for(var i=0;i<21&&v==null;i++)v=fn(addDays(b,i));return v}
   function scorecards(ds){
-    var d=ds||today(),cols=[d,addDays(d,-7),addDays(d,-28)],rows=[];
-    ['squat','bench','dead','press'].forEach(function(k){rows.push({n:Rules.NAMES[k]+' est. max',u:'kg',v:cols.map(function(c){var e=estAt(k,c);return e?Math.round(e):null})});
-      rows.push({n:Rules.NAMES[k]+' × bodyweight',u:'',v:cols.map(function(c){var e=estAt(k,c),b=bwAt(c);return e&&b?Math.round(e/b*100)/100:null})})});
-    rows.push({n:'Bodyweight',u:'kg',v:cols.map(bwAt),down:true});
+    var d=ds||today(),st0=baseDate(),cols=[d,addDays(d,-7),addDays(d,-28),st0],rows=[];
+    ['squat','bench','dead','press'].forEach(function(k){rows.push({n:Rules.NAMES[k]+' est. max',u:'kg',v:cols.map(function(c,ci){var e=ci===3?startAt(function(x){return estAt(k,x)}):estAt(k,c);return e?Math.round(e):null})});
+      rows.push({n:Rules.NAMES[k]+' × bodyweight',u:'',v:cols.map(function(c,ci){var e=ci===3?startAt(function(x){return estAt(k,x)}):estAt(k,c),b=ci===3?startAt(bwAt):bwAt(c);return e&&b?Math.round(e/b*100)/100:null})})});
+    rows.push({n:'Bodyweight',u:'kg',v:cols.map(function(c,ci){return ci===3?startAt(bwAt):bwAt(c)}),down:true});
     rows.push({n:'Zone 2 watts per bpm',u:'',v:cols.map(effAt)});
     rows.push({n:'Backward walk level',u:'',v:cols.map(walkAt)});
-    rows.push({n:'Pull-ups (best set)',u:'',v:[S.pu?+S.pu:null,null,null]});
+    rows.push({n:'Pull-ups (best set)',u:'',v:[S.pu?+S.pu:null,null,null,S.puStart!=null?+S.puStart:null]});
     return rows.filter(function(r){return r.v[0]!=null});
   }
   function scoreTable(rows){
     var dl=function(a,b,down){if(a==null||b==null)return '–';var x=Math.round((a-b)*100)/100;if(!x)return '0';var good=down?x<0:x>0;return '<span style="color:'+(good?'var(--ok)':'var(--sig)')+'">'+(x>0?'+':'')+x+'</span>'};
-    return '<div style="overflow-x:auto"><table class="st"><tr><th></th><th>Now</th><th>vs 1 wk</th><th>vs 4 wk</th></tr>'+rows.map(function(r){return '<tr><td>'+esc(r.n)+'</td><td>'+r.v[0]+(r.u?' '+r.u:'')+'</td><td>'+dl(r.v[0],r.v[1],r.down)+'</td><td>'+dl(r.v[0],r.v[2],r.down)+'</td></tr>'}).join('')+'</table></div>';
+    return '<div style="overflow-x:auto"><table class="st"><tr><th></th><th>Now</th><th>vs 1 wk</th><th>vs 4 wk</th><th>vs start</th></tr>'+rows.map(function(r){return '<tr><td>'+esc(r.n)+'</td><td>'+r.v[0]+(r.u?' '+r.u:'')+'</td><td>'+dl(r.v[0],r.v[1],r.down)+'</td><td>'+dl(r.v[0],r.v[2],r.down)+'</td><td>'+dl(r.v[0],r.v[3],r.down)+'</td></tr>'}).join('')+'</table></div>';
   }
   function painTimeline(){
     // per body part, average pain per week over the last 6 weeks (flags and weekly checks)
@@ -1540,7 +1545,7 @@ var INFO={
   function puBest(lg){
     // best bodyweight pull-up set logged in this session raises your recorded best
     var e=EX.pullup;if(!e)return;var best=0;((lg.ex||{}).pullup||[]).forEach(function(on,i){if(!on)return;var v=((lg.xs||{}).pullup||[])[i]||{};if(!(+v.w>0)&&+v.r>best)best=+v.r});
-    if(best>(+S.pu||0))S.pu=best;
+    if(S.puStart==null&&S.pu)S.puStart=+S.pu;if(best>(+S.pu||0))S.pu=best;
   }
   function lastSets(b,lift,cur){
     // b is the exercise id, or 'main' with the lift; returns the most recent earlier session's sets
@@ -2383,7 +2388,7 @@ var INFO={
     var extra=['REPORT PERIOD: '+pr.label+'. Report on what happened in this period only; use earlier data purely for comparison. '+(per==='today'?'Focus on last night\'s sleep, today\'s recovery and any exercise today. If there was no training today, say so and cover readiness for the next session.':''),
       'Data for this period:'].concat(periodData(pr.from,pr.to)).concat([
       'Readiness today: '+(r5?r5.score+'/100 ('+r5.label+'; '+r5.parts.map(function(x){return x.n+' '+Math.round(x.v)}).join(', ')+')':'no WHOOP recovery yet')+'.',
-      'Scorecard (now / change vs 1 week / vs 4 weeks): '+sc.map(function(r){return r.n+' '+r.v[0]+(r.v[1]!=null?' / '+(Math.round((r.v[0]-r.v[1])*100)/100):' / -')+(r.v[2]!=null?' / '+(Math.round((r.v[0]-r.v[2])*100)/100):' / -')}).join('; ')+'.',
+      'Scorecard (now / change vs 1 week / vs 4 weeks / vs the starting point on '+baseDate()+'): '+sc.map(function(r){var c=function(i){return r.v[i]!=null?' / '+(Math.round((r.v[0]-r.v[i])*100)/100):' / -'};return r.n+' '+r.v[0]+c(1)+c(2)+c(3)}).join('; ')+'. In Strength, compare each lift with this starting point as well as with recent weeks.',
       'Load: '+(lr?'7-day strain '+lr.acute+' vs usual week '+lr.chronic+' (ratio '+lr.ratio+')':'not enough WHOOP strain data')+'. Sleep vs performance: '+(sp.ok?'last-set rep surplus '+sp.g+' on good days vs '+sp.b+' on poor days':'not enough data yet')+'.',
       'Pain by body part, weekly averages over 6 weeks: '+(pt.map(function(x){return x.part+' '+x.weeks.map(function(v){return v==null?'-':v}).join(',')+' ('+x.trend+')'}).join('; ')||'none')+'.',
       'Goals: '+(gl.join('; ')||'none set')+'. The athlete wants to bring bodyweight down toward 100 kg while getting stronger and growing arms, chest and shoulders.',
@@ -2514,7 +2519,9 @@ var INFO={
     lines.push('You are a strength coach reviewing one lifter\'s training log. Reply in plain text only: no markdown, no asterisks, no tables, no headings with symbols. Use short labelled paragraphs. At most 260 words.');
     lines.push('Context: Brazilian jiu-jitsu athlete who also trains on the mat. Gym plan: 5 days, hard cap of 45 minutes each. Main lifts follow Wendler 5/3/1 (training max = 90% of estimated max). Cycle 1 is a calibration month: the starting numbers were deliberately pessimistic and the training max adjusts after each session. Weights round to '+inc()+' kg steps. Assistance focuses on knee health (knees-over-toes work), shoulder health, power and conditioning.');
     lines.push('Height: '+(S.h?S.h+' cm':'not given')+'. Bodyweight: '+(bwNow()?bwNow()+' kg':'not given')+(A.trend?' (change '+Math.round(A.trend.pct*1000)/10+'% over '+A.trend.days+' days)':'')+'. Best strict pull-ups: '+(S.pu!==''?S.pu:'not given')+'.');
-    (function(){var M=S.meas||[];if(M.length)lines.push('Measurements (cm): '+M.slice(-6).map(function(m){return m.d+' arm '+(m.arm||'-')+', chest '+(m.chest||'-')+', shoulders '+(m.sh||'-')+', waist '+(m.waist||'-')}).join('; ')+'.');
+    (function(){var M=S.meas||[];if(M.length){lines.push('Measurements (cm): '+M.slice(-6).map(function(m){return m.d+' arm '+(m.arm||'-')+', chest '+(m.chest||'-')+', shoulders '+(m.sh||'-')+', waist '+(m.waist||'-')}).join('; ')+'.');
+        var last=M[M.length-1],prev=M.length>1?M[M.length-2]:null,first=M[0],dch=function(a,b,k){return a&&b&&a[k]&&b[k]?(Math.round((a[k]-b[k])*10)/10>=0?'+':'')+Math.round((a[k]-b[k])*10)/10:'-'};
+        lines.push('Measurement changes (cm), arm/chest/shoulders/waist: since previous ('+(prev?prev.d:'none')+') '+['arm','chest','sh','waist'].map(function(k){return dch(last,prev,k)}).join('/')+'; since first ('+first.d+') '+['arm','chest','sh','waist'].map(function(k){return dch(last,first,k)}).join('/')+'. Comment on these in Muscle growth: arms, chest and shoulders should grow while the waist comes down toward the 100 kg goal. If no new measurement was taken in this period, mention when the next one is due (every 2 to 4 weeks) rather than repeating old numbers.')}
       var pv=[];for(var b=1;b<=3;b++){var c=S.cycle,w=S.week-b;while(w<0){w+=4;c--}if(c<1)break;var v=volWeek(c,w);pv.push('cycle '+c+' week '+(w+1)+': '+AREAS.map(function(a){return a.n.toLowerCase()+' '+(Math.round(v.done[a.k]*2)/2)+'/'+(Math.round(v.plan[a.k]*2)/2)}).join(', '))}
       if(pv.length)lines.push('Hypertrophy sets done/planned (direct = 1, presses and rows = 0.5): '+pv.join('; ')+'. Goal: steady growth in arms, chest and shoulders alongside strength.');})();
     lines.push('Cycle '+S.cycle+', week '+(S.week+1)+' of 4.');
