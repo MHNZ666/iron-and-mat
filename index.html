@@ -767,7 +767,7 @@ var INFO={
 </script>
 <script>
 (function(){
-  var KEY='iron-mat-v1',VERSION='5.6.2 (29 Nov 2026)';
+  var KEY='iron-mat-v1',VERSION='5.6.3 (29 Nov 2026)';
   var LIFTS=[
     {k:'press',n:'Overhead Press',up:true},{k:'dead',n:'Deadlift',up:false},
     {k:'bench',n:'Bench Press',up:true},{k:'squat',n:'Squat',up:false}
@@ -1816,7 +1816,7 @@ var INFO={
     if(!st||st!==exp){WH.msg='That WHOOP login could not be verified. Tap Connect WHOOP again.';return}
     WH.busy=true;WH.msg='Connecting to WHOOP…';
     srv('/whoop/token',{code:code,redirect_uri:WHOOP_REDIRECT}).then(function(j){
-      setWh({access:j.access_token,refresh:j.refresh_token,exp:Date.now()+(+j.expires_in||3600)*1000});WH.msg='WHOOP connected.';WH.busy=false;whSync(true);V();
+      setWh({access:j.access_token,refresh:j.refresh_token,exp:Date.now()+(+j.expires_in||3600)*1000});WH.needLogin=false;WH.msg='WHOOP connected.';WH.busy=false;whSync(true);V();
     },function(e){WH.busy=false;WH.msg=srvErr(e,'WHOOP');V()});
   }
   function srvErr(e,what){var s=e&&e.status;if(e&&e.timeout)return what+' took too long to answer, probably a weak connection. Tap ↻ to try again.';if(s===401&&e.msg&&/access code/i.test(e.msg))return 'Your server did not accept the access code. Check it in Settings.';
@@ -1826,11 +1826,17 @@ var INFO={
   function whToken(){
     var w=whCfg();if(!w.refresh)return Promise.reject({status:0,none:true});
     if(w.access&&w.exp-60000>Date.now())return Promise.resolve(w.access);
-    return srv('/whoop/refresh',{refresh_token:w.refresh}).then(function(j){var n={access:j.access_token,refresh:j.refresh_token||w.refresh,exp:Date.now()+(+j.expires_in||3600)*1000};setWh(n);return n.access});
+    // renew the login once, even when several requests need it at the same moment (WHOOP rejects a reused renewal)
+    if(WH.renew)return WH.renew;
+    if(WH.needLogin)return Promise.reject({status:401,msg:'WHOOP login needed'});
+    WH.renew=srv('/whoop/refresh',{refresh_token:w.refresh}).then(function(j){var n={access:j.access_token,refresh:j.refresh_token||w.refresh,exp:Date.now()+(+j.expires_in||3600)*1000};setWh(n);WH.needLogin=false;return n.access},
+      function(e){if(e&&(e.status===401||e.status===400))WH.needLogin=true;throw e});
+    WH.renew.then(function(){WH.renew=null},function(){WH.renew=null});
+    return WH.renew;
   }
   function whGet(path,retry){
     return whToken().then(function(tok){return srv('/whoop/get',{access_token:tok,path:path})}).catch(function(e){
-      if(e&&e.status===401&&!retry&&!(e.msg&&/access code/i.test(e.msg))){var w=whCfg();w.exp=0;setWh(w);return whGet(path,true)}throw e});
+      if(e&&e.status===401&&!retry&&!WH.needLogin&&!(e.msg&&/access code/i.test(e.msg))){var w=whCfg();if(!WH.renew){w.exp=0;setWh(w)}return whGet(path,true)}throw e});
   }
   function first(j){return j&&j.records&&j.records[0]||null}
   function recFields(sc){return {rec:Math.round(sc.recovery_score),hrv:Math.round(sc.hrv_rmssd_milli),rhr:Math.round(sc.resting_heart_rate),spo2:sc.spo2_percentage!=null?Math.round(sc.spo2_percentage*10)/10:null,temp:sc.skin_temp_celsius!=null?Math.round(sc.skin_temp_celsius*10)/10:null}}
@@ -1972,13 +1978,14 @@ var INFO={
     if(!force&&S.whoop&&Date.now()-S.whoop.t<5*60000)return;
     WH.busy=true;WH.busyAt=Date.now();var gen=WH.gen=(WH.gen||0)+1;if(force){WH.msg='';paintWh()}
     var since=new Date(Date.now()-14*864e5).toISOString(),nil=function(){return null};
+    WH.err=null;var nil=function(e){if(!WH.err)WH.err=e;return null};
     Promise.all([whGet('/v2/recovery?limit=14').catch(nil),whGet('/v2/activity/sleep?limit=20').catch(nil),
       whGet('/v2/cycle?limit=14').catch(function(){return whGet('/v1/cycle?limit=14').catch(nil)}),whGet('/v2/user/measurement/body').catch(nil),
       whGet('/v2/activity/workout?start='+encodeURIComponent(since)+'&limit=25').catch(nil)])
     .then(function(r){
       // nothing came back (weak connection or timeout): keep what you had and say so
       if(gen!==WH.gen)return;   // a newer check has started; let that one finish
-      if(!r[0]&&!r[1]){WH.msg='WHOOP could not be reached just now, probably a weak connection. Tap ↻ to try again.';return}
+      if(!r[0]&&!r[1]){var er=WH.err;WH.msg=WH.needLogin?'WHOOP has signed the app out. Go to Settings and tap Connect WHOOP to sign in again; your data stays.':er&&er.timeout?'WHOOP took too long to answer, probably a weak connection. Tap ↻ to try again.':er?srvErr(er,'WHOOP'):'WHOOP sent no data just now. Tap ↻ to try again.';return}
       var day={},put=function(d,o){var x=day[d]=day[d]||{d:d};Object.keys(o).forEach(function(k){if(o[k]!=null&&x[k]==null)x[k]=o[k]})};
       ((r[0]&&r[0].records)||[]).forEach(function(x){if(x.score)put(ymdOf(x.created_at||x.updated_at),recFields(x.score))});
       ((r[1]&&r[1].records)||[]).forEach(function(x){if(!x.score||x.nap)return;var st=x.score.stage_summary||{};
