@@ -767,7 +767,7 @@ var INFO={
 </script>
 <script>
 (function(){
-  var KEY='iron-mat-v1',VERSION='5.6.3 (29 Nov 2026)';
+  var KEY='iron-mat-v1',VERSION='5.6.4 (29 Nov 2026)';
   var LIFTS=[
     {k:'press',n:'Overhead Press',up:true},{k:'dead',n:'Deadlift',up:false},
     {k:'bench',n:'Bench Press',up:true},{k:'squat',n:'Squat',up:false}
@@ -1985,7 +1985,7 @@ var INFO={
     .then(function(r){
       // nothing came back (weak connection or timeout): keep what you had and say so
       if(gen!==WH.gen)return;   // a newer check has started; let that one finish
-      if(!r[0]&&!r[1]){var er=WH.err;WH.msg=WH.needLogin?'WHOOP has signed the app out. Go to Settings and tap Connect WHOOP to sign in again; your data stays.':er&&er.timeout?'WHOOP took too long to answer, probably a weak connection. Tap ↻ to try again.':er?srvErr(er,'WHOOP'):'WHOOP sent no data just now. Tap ↻ to try again.';return}
+      if(!r[0]&&!r[1]){var er=WH.err;WH.msg=WH.needLogin?'WHOOP has signed the app out. Tap Sign in to WHOOP again; your data stays.':er&&er.timeout?'WHOOP took too long to answer, probably a weak connection. Tap ↻ to try again.':er?srvErr(er,'WHOOP'):'WHOOP sent no data just now. Tap ↻ to try again.';return}
       var day={},put=function(d,o){var x=day[d]=day[d]||{d:d};Object.keys(o).forEach(function(k){if(o[k]!=null&&x[k]==null)x[k]=o[k]})};
       ((r[0]&&r[0].records)||[]).forEach(function(x){if(x.score)put(ymdOf(x.created_at||x.updated_at),recFields(x.score))});
       ((r[1]&&r[1].records)||[]).forEach(function(x){if(!x.score||x.nap)return;var st=x.score.stage_summary||{};
@@ -2149,7 +2149,7 @@ var INFO={
     var w=S.whoop,con=!!whCfg().refresh;
     if(!con)return '';
     if(!w||w.rec==null)return '<div class="card" style="margin-top:12px"><div class="note" style="margin:0">'+(WH.busy?'Fetching your WHOOP data…':esc(WH.msg||'No WHOOP recovery yet today.'))+'</div></div>';
-    var h='<div class="card whc" style="margin-top:12px">'+(WH.msg&&!WH.busy?'<div class="note" style="margin:0 0 6px;color:var(--knee)">'+esc(WH.msg)+'</div>':'')+'<div class="row"><span class="k2">WHOOP today</span><span class="row" style="gap:8px"><span class="note" style="margin:0">'+(WH.busy?'Updating…':'Updated '+new Date(w.t).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit'}))+'</span><button type="button" class="qb" data-act="whsync" aria-label="Refresh WHOOP data"'+(WH.busy&&Date.now()-(WH.busyAt||0)<45000?' disabled':'')+'>↻</button></span></div><div class="wgrid">'+
+    var h='<div class="card whc" style="margin-top:12px">'+(WH.msg&&!WH.busy?'<div class="note" style="margin:0 0 6px;color:var(--knee)">'+esc(WH.msg)+'</div>':'')+(WH.needLogin?'<button class="cta" type="button" data-act="whconnect" style="margin-bottom:10px">Sign in to WHOOP again</button>':'')+'<div class="row"><span class="k2">WHOOP today</span><span class="row" style="gap:8px"><span class="note" style="margin:0">'+(WH.busy?'Updating…':'Updated '+new Date(w.t).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit'}))+'</span><button type="button" class="qb" data-act="whsync" aria-label="Refresh WHOOP data"'+(WH.busy&&Date.now()-(WH.busyAt||0)<45000?' disabled':'')+'>↻</button></span></div><div class="wgrid">'+
       '<div><b style="color:'+recCol(w.rec)+'">'+w.rec+'%</b><small>Recovery</small></div><div><b>'+(w.hrv||'–')+'</b><small>HRV ms</small></div><div><b>'+(w.rhr||'–')+'</b><small>Resting HR</small></div><div><b>'+(w.sleep!=null?w.sleep+'%':'–')+'</b><small>Sleep'+(w.sleepH?' · '+w.sleepH+' h':'')+'</small></div><div><b>'+(w.strain!=null?w.strain:'–')+'</b><small>Day strain</small></div></div>';
     if(w.rec<34)h+='<div class="note" style="color:var(--sig)">Low recovery. Consider Heavy mat week for today, and stop last sets at the prescribed reps.</div>'+(S.heavy?'':'<button class="btn s" type="button" data-act="heavy" style="margin-top:6px">Turn on Heavy mat week</button>');
     else if(w.rec<67)h+='<div class="note">Moderate recovery. Train as planned, but do not chase a record if the warm-ups feel heavy.</div>';
@@ -2619,6 +2619,7 @@ var INFO={
       '<div class="stack" style="margin-top:10px"><label class="f">Server address<input type="url" inputmode="url" autocomplete="off" id="apiurl" value="'+esc(ac.url||'')+'" style="font-size:15px;text-align:left"></label>'+
       '<label class="f">Access code<input type="password" autocomplete="off" id="apicode" value="'+esc(ac.code||'')+'" style="font-size:15px;text-align:left"></label>'+
       '<button class="btn w" type="button" data-act="apisave">Save server details</button><div class="note" id="apimsg" style="margin:0">'+(ac.code?'Saved.':'Enter the access code you set in Cloudflare.')+'</div>'+
+      (WH.needLogin?'<button class="cta" type="button" data-act="whconnect">Sign in to WHOOP again</button>':'')+
       (w.refresh?'<button class="btn w" type="button" data-act="whsync"'+(WH.busy?' disabled':'')+'>'+(WH.busy?'Syncing…':'Sync WHOOP now')+'</button><button class="btn w" type="button" data-act="whoff">Disconnect WHOOP</button>':
         '<button class="cta" type="button" data-act="whconnect"'+(ac.code?'':' disabled')+'>Connect WHOOP</button>')+
       '<div class="note" style="margin:0" aria-live="polite">'+esc(WH.msg||(w.refresh?'WHOOP connected'+(S.whoop?'. Last sync '+new Date(S.whoop.t).toLocaleString('en-AU',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+'.':'.'):'Not connected.'))+'</div></div></div>';
