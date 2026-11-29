@@ -177,40 +177,15 @@ export default {
       const maxTok = Math.min(32000, Math.max(2000, parseInt(body.max_tokens, 10) || 16000));
       if (body.stream) {
         // Stream the report back as Claude writes it, so long reports never hit Cloudflare's 100-second limit.
-        // The body is plain text, ending with a line "\u0000STOP:<reason>" (or "\u0000ERROR:<message>").
         const up = await fetch("https://api.anthropic.com/v1/messages", {
           method: "POST",
           headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
           body: JSON.stringify({ model: MODEL, max_tokens: maxTok, stream: true, messages: [{ role: "user", content: prompt }] }),
         });
-        if (!up.ok || !up.body) return reply(up.status === 429 ? 429 : 502, { error: "Anthropic API error " + up.status });
-        const { readable, writable } = new TransformStream();
-        const w = writable.getWriter(), enc = new TextEncoder(), dec = new TextDecoder();
-        (async () => {
-          let buf = "", stop = "";
-          try {
-            const rd = up.body.getReader();
-            for (;;) {
-              const { done, value } = await rd.read();
-              if (done) break;
-              buf += dec.decode(value, { stream: true });
-              let i;
-              while ((i = buf.indexOf("\n")) >= 0) {
-                const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
-                if (!line.startsWith("data:")) continue;
-                let ev; try { ev = JSON.parse(line.slice(5)); } catch (e) { continue; }
-                if (ev.type === "content_block_delta" && ev.delta && ev.delta.type === "text_delta") await w.write(enc.encode(ev.delta.text));
-                else if (ev.type === "message_delta" && ev.delta && ev.delta.stop_reason) stop = ev.delta.stop_reason;
-                else if (ev.type === "error") await w.write(enc.encode("\n\u0000ERROR:" + ((ev.error && ev.error.message) || "stream error")));
-              }
-            }
-            await w.write(enc.encode("\n\u0000STOP:" + stop));
-          } catch (e) {
-            try { await w.write(enc.encode("\n\u0000ERROR:connection")); } catch (e2) {}
-          }
-          try { await w.close(); } catch (e) {}
-        })();
-        return new Response(readable, { status: 200, headers: { ...cors, "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+        if (!up.ok || !up.body) { let why = ""; try { const ej = await up.json(); why = (ej.error && ej.error.message) || ""; } catch (e) {} return reply(up.status === 429 ? 429 : 502, { error: "Anthropic API error " + up.status + (why ? ": " + why.slice(0, 200) : "") }); }
+        // Pass Anthropic's event stream straight through: the server does no work per piece, so it stays
+        // well inside Cloudflare's CPU limit however long the report is. The app reads the events itself.
+        return new Response(up.body, { status: 200, headers: { ...cors, "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store" } });
       }
       const r = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
