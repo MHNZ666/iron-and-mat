@@ -768,7 +768,7 @@ var INFO={
 </script>
 <script>
 (function(){
-  var KEY='iron-mat-v1',VERSION='5.7.2 (29 Nov 2026)';
+  var KEY='iron-mat-v1',VERSION='5.8 (30 Nov 2026)';
   var LIFTS=[
     {k:'press',n:'Overhead Press',up:true},{k:'dead',n:'Deadlift',up:false},
     {k:'bench',n:'Bench Press',up:true},{k:'squat',n:'Squat',up:false}
@@ -1213,7 +1213,7 @@ var INFO={
       if(b.t==='main'){for(var i=0;i<6;i++){var s=mSet(lg,d.lift,i);if(s.done)out.push({b:'main',i:i,n:Rules.NAMES[d.lift]+(i<3?' warm-up':''),w:s.w,r:s.r})}}
       else if(b.t==='cond'||b.t==='sprint'){var k=b.t==='cond'?'cond':'sprint';if((lg.ex[k]||[])[0])out.push({b:k,i:0,n:b.t==='cond'?'Cardio':'Bike sprints'})}
       else (b.ex||[]).forEach(function(id){var rid=exId(id),e=EX[rid];if(!e)return;var a=lg.ex[rid]||[];
-        for(var j=0;j<nSets(e,d.id);j++)if(a[j]){var x=xSet(lg,rid,j);out.push({b:rid,i:j,n:e.n,w:e.load?x.w:'',r:x.r})}});
+        for(var j=0;j<nSets(e,d.id);j++)if(a[j]){var x=xSet(lg,rid,j);out.push({b:rid,i:j,n:e.n,w:e.load?x.w:'',r:e.eq==='time'?'':x.r,sec:x.sec})}});
     });
     return out;
   }
@@ -1255,7 +1255,7 @@ var INFO={
     if(untimed.length){est=true;groups.push({t:end,u:untimed,est:true})}
     var prev=lg.t0,out=[];
     groups.forEach(function(gr){(lg.pauses||[]).forEach(function(q){if(q.e!=null&&q.s>=prev-1000&&q.e<=gr.t)prev=Math.max(prev,q.e)});var len=Math.max(0,(gr.t-prev)/gr.u.length);
-      gr.u.forEach(function(u,j){out.push({n:u.n,b:u.b,i:u.i,w:u.w,r:u.r,s:Math.round(prev+j*len),e:Math.round(prev+(j+1)*len),batch:gr.u.length>1,est:!!gr.est})});prev=Math.max(prev,gr.t)});
+      gr.u.forEach(function(u,j){out.push({n:u.n,b:u.b,i:u.i,w:u.w,r:u.r,sec:u.sec,s:Math.round(prev+j*len),e:Math.round(prev+(j+1)*len),batch:gr.u.length>1,est:!!gr.est})});prev=Math.max(prev,gr.t)});
     return out;
   }
   function hrIn(lg,s,e){var a=(lg.hrs||[]).filter(function(x){var t=lg.t0+x[0]*1000;return t>=s&&t<=e}).map(function(x){return x[1]});
@@ -1269,7 +1269,7 @@ var INFO={
   }
   function buildSets(d,lg){
     var sl=setSlots(d,lg),z=lg.t0;
-    lg.sets=sl.map(function(s){var h=hrIn(lg,s.s,s.e),o={n:s.n,b:s.b,i:s.i,w:s.w,r:s.r,s:Math.round((s.s-z)/1000),e:Math.round((s.e-z)/1000)};
+    lg.sets=sl.map(function(s){var h=hrIn(lg,s.s,s.e),o={n:s.n,b:s.b,i:s.i,w:s.w,r:s.r,sec:s.sec,s:Math.round((s.s-z)/1000),e:Math.round((s.e-z)/1000)};
       if(s.batch)o.batch=1;if(s.est)o.est=1;if(h){o.avg=h.avg;o.max=h.max;o.min=h.min;var rc=hrRecovery(lg,s);if(rc!=null)o.rec=rc}return o});
     if(lg.hrs&&lg.hrs.length){var all=lg.hrs.map(function(x){return x[1]});lg.hrSum={avg:Math.round(all.reduce(function(p,v){return p+v},0)/all.length),max:Math.max.apply(null,all),n:all.length}}
     // keep raw heart rate for the last 12 sessions only, to save space; the per-set results stay forever
@@ -1484,19 +1484,33 @@ var INFO={
   function vib(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
   function startSeq(title,phases){T.ph=phases;T.title=title;begin(0)}
   function begin(i){
-    T.i=i;var p=T.ph[i];T.end=Date.now()+p.s*1000;
+    T.i=i;var p=T.ph[i];T.end=Date.now()+p.s*1000;T.t0=Date.now();
     $('timer').className='on'+(p.hard?' hard':'');
-    $('tlabel').textContent=(T.ph.length>1?T.title+' · ':'')+p.l;
-    $('tnext').textContent=T.ph.length>1&&i<T.ph.length-1?'Next':'Skip';
+    $('tlabel').textContent=(T.ph.length>1&&!p.pre&&!p.rec?T.title+' · ':'')+p.l;
+    $('tnext').textContent=p.rec?'Stop':p.pre?'Skip':T.ph.length>1&&i<T.ph.length-1?'Next':'Skip';
     clearInterval(T.iv);T.iv=setInterval(tick,250);vib(i?120:40);tick();
   }
   function tick(){
     var r=Math.ceil((T.end-Date.now())/1000);
+    var cp=T.ph[T.i];if(cp&&cp.pre&&r>0){$('tclock').textContent=String(r);return}
+    if(r<=0&&cp&&cp.rec){hangDone(cp.rec,cp.s);return}
     if(r<=0){if(T.i<T.ph.length-1){begin(T.i+1);return}
       clearInterval(T.iv);$('tclock').textContent='Done';$('tlabel').textContent=T.title+' finished';$('timer').className='on';vib([200,100,200]);return}
     $('tclock').textContent=Math.floor(r/60)+':'+('0'+r%60).slice(-2);
   }
   function stopTimer(){clearInterval(T.iv);$('timer').className=''}
+  function hangGo(rid,i){
+    var e=EX[rid],tg=secTarget(e),n=nSets(e,U.day);
+    startSeq('Hang',[{l:'Get set: hands on the bar',s:3,pre:true},{l:'Hang '+(i+1)+' of '+n+' · tap Stop when you drop',s:tg,hard:true,rec:{id:rid,i:i,k:lkey(U.day),n:n}}]);
+  }
+  function hangDone(rec,sec){
+    // save the seconds held, tick the hang, then rest; the next hang waits for you
+    var lg=S.logs[rec.k];if(lg){lg.xs[rec.id]=lg.xs[rec.id]||[];lg.xs[rec.id][rec.i]=Object.assign({},lg.xs[rec.id][rec.i]||{},{sec:sec});lg.ex[rec.id]=lg.ex[rec.id]||[];lg.ex[rec.id][rec.i]=true;touch(lg);stamp(lg,rec.id,rec.i);save()}
+    vib([200,100,200]);
+    if(rec.i<rec.n-1)startSeq('Rest',[{l:'Held '+sec+' s. Shake out, then tap ▶ for hang '+(rec.i+2),s:EX[rec.id].rest||30}]);
+    else{stopTimer();}
+    V();
+  }
   function rest(sec,label){startSeq('Rest',[{l:label||'Rest',s:sec}])}
   function seqFor(kind){
     var i,a=[];
@@ -1556,15 +1570,15 @@ var INFO={
         var ms=(l.main&&l.main.sets)||[];for(var i=3;i<6;i++){var s=ms[i];if(s&&s.done)out.push({w:s.w,r:s.r})}
         if(!out.length&&l.sets)l.sets.forEach(function(x){if(x.b==='main'&&x.i>=3)out.push({w:x.w,r:x.r})});}
       else{var tk=(l.ex||{})[b]||[];if(!tk.some(Boolean))continue;
-        if(l.sets&&l.sets.some(function(x){return x.b===b}))l.sets.forEach(function(x){if(x.b===b)out.push({w:x.w,r:x.r})});
-        else tk.forEach(function(on,i){if(on){var v=((l.xs||{})[b]||[])[i]||{};out.push({w:v.w,r:v.r})}});}
+        if(l.sets&&l.sets.some(function(x){return x.b===b}))l.sets.forEach(function(x){if(x.b===b)out.push({w:x.w,r:x.r,sec:x.sec})});
+        else tk.forEach(function(on,i){if(on){var v=((l.xs||{})[b]||[])[i]||{};out.push({w:v.w,r:v.r,sec:v.sec})}});}
       if(out.length)return {d:l.t0,sets:out,note:l.note||''};
     }
     return null;
   }
   function lastLine(b,lift,cur,eq){
     var L=lastSets(b,lift,cur);if(!L)return '';
-    var f=function(s){var w=s.w!==''&&s.w!=null?s.w:null,r=s.r!==''&&s.r!=null?s.r:'?';return w!=null?w+'×'+r:r+' reps'};
+    var f=function(s){if(s.sec!=null)return s.sec+' s';var w=s.w!==''&&s.w!=null?s.w:null,r=s.r!==''&&s.r!=null?s.r:'?';return w!=null?w+'×'+r:r+' reps'};
     var top=null;if(b==='main')L.sets.forEach(function(s){if(top==null||(+s.w||0)>(+top.w||0))top=s});
     return '<div class="note" style="margin-top:6px;color:var(--ink)"><span style="color:var(--dim)">Last time · '+new Date(L.d).toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short'})+':</span> '+L.sets.map(f).join(', ')+(eq==='db'?' (kg each)':'')+(b==='main'&&top?' · top set '+f(top):'')+'</div>';
   }
@@ -1612,7 +1626,8 @@ var INFO={
   }
 
   /* ---------- accessory sets ---------- */
-  function xSet(lg,rid,i){var e=EX[rid],v=(lg.xs[rid]||[])[i]||{},r=rng(e.reps);return {w:v.w!=null?v.w:(S.loads[rid]||''),r:v.r!=null?v.r:(r?r[0]:''),done:!!(lg.ex[rid]||[])[i]}}
+  function xSet(lg,rid,i){var e=EX[rid],v=(lg.xs[rid]||[])[i]||{},r=rng(e.reps);return {w:v.w!=null?v.w:(S.loads[rid]||''),r:v.r!=null?v.r:(r?r[0]:''),sec:v.sec!=null?v.sec:null,done:!!(lg.ex[rid]||[])[i]}}
+  function secTarget(e){var m=String(e.reps||'').match(/(\d+)\s*s/);return m?+m[1]:45}
   function exCard(id,lg,isAdd,mainKey){
     var rid=exId(id),e=EX[rid],n=nSets(e,U.day),key=mainKey||swapKey(id),swapped=!!S.subs[key]&&S.subs[key]===rid,r=rng(e.reps);
     var h='<div class="card ex'+(isAdd?' addon':'')+'"><div class="row"><span class="nm">'+esc(e.n)+'</span><span class="row" style="gap:8px"><span class="rx">'+n+' × '+esc(e.reps)+'</span>'+qBtn(rid)+'</span></div>';
@@ -1622,8 +1637,15 @@ var INFO={
     if(S.lnote[rid])h+='<div class="note" style="color:var(--ok)">'+esc(S.lnote[rid])+'</div>';
     if(e.rw)h+=rwCard(lg);
     if(e.pu)h+='<div class="note" style="margin-top:6px">Log the reps for each set. Your best strict set (no added weight)'+(S.pu?', now '+esc(S.pu)+',':'')+' updates from these.</div>';
-    if(e.timer)h+='<div style="margin-top:10px"><button class="btn s" type="button" data-act="seq" data-k="'+e.timer+'">Start timer</button></div>';
-    if(e.load||r){
+    if(e.timer==='hang'){var tg=secTarget(e);
+      h+='<div class="tbl" style="margin-top:8px"><div class="th"><span></span><span>Hang</span><span>Seconds</span><span></span></div>';
+      for(var hi=0;hi<n;hi++){var hx=xSet(lg,rid,hi);
+        h+='<div class="tr"><button type="button" class="tick'+(hx.done?' on':'')+'" data-act="xs" data-id="'+rid+'" data-i="'+hi+'" aria-pressed="'+hx.done+'" aria-label="Hang '+(hi+1)+' done">'+(hx.done?'✓':'')+'</button><span>Hang '+(hi+1)+'</span>'+
+          '<input type="number" inputmode="numeric" data-hs="'+rid+'" data-i="'+hi+'" value="'+(hx.sec!=null?hx.sec:'')+'" placeholder="'+tg+'" aria-label="Seconds held">'+
+          '<button type="button" class="btn s" data-act="hgo" data-id="'+rid+'" data-i="'+hi+'" aria-label="Start hang '+(hi+1)+'">▶</button></div>'}
+      h+='</div><div class="note">Tap ▶ for each hang: 3-second count-in, then '+tg+' s. Tap <b>Stop</b> when you drop and the seconds are saved, or type them in.</div>';
+    }else if(e.timer)h+='<div style="margin-top:10px"><button class="btn s" type="button" data-act="seq" data-k="'+e.timer+'">Start timer</button></div>';
+    if((e.load||r)&&e.timer!=='hang'){
       h+='<div class="tbl" style="margin-top:8px"><div class="th"><span></span><span>Set</span><span>'+(e.load?(e.eq==='db'?'kg each':e.eq==='belt'?'+kg':'kg'):'')+'</span><span>Reps</span></div>';
       for(var i=0;i<n;i++){var x=xSet(lg,rid,i);
         h+='<div class="tr'+(x.done?' d':'')+'"><button type="button" class="chk" data-act="xs" data-id="'+rid+'" data-i="'+i+'" aria-label="Mark set '+(i+1)+' done" aria-pressed="'+x.done+'">'+(x.done?'✓':'')+'</button><span class="p">Set '+(i+1)+'</span>'+
@@ -2072,7 +2094,7 @@ var INFO={
       if(e.load&&e.eq==='db1')out.push('Weight convention: one dumbbell');
       for(var i=0;i<cnt;i++){var x=xSet(lg,rid,i);if(!x.done)continue;k++;if(partOf(rid,i)!==pi)continue;
         if(e.rw){var rv=lg.rw||{},rt=RW[rwState().lvl-1];out.push('Set '+k+': 3 min at '+(rv.speed!=null?rv.speed:rt.s)+' km/h, '+(rv.incline!=null?rv.incline:rt.i)+'% incline');continue}
-        if(e.eq==='time'){out.push('Set '+k+': '+e.reps.replace('/side',' per side'));continue}
+        if(e.eq==='time'){out.push('Set '+k+': '+(x.sec!=null?x.sec+' s held':e.reps.replace('/side',' per side')));continue}
         var w=e.load?num(x.w):null,logged=x.r!==''&&x.r!=null&&!isNaN(+x.r),rr=logged?x.r:(r?'':e.reps.replace('/side',' per side'));
         if(e.load&&w==null&&e.eq!=='belt')miss.push(e.n+' set '+k+' has no weight');
         if((r||e.pu)&&!logged)miss.push(e.n+' set '+k+' has no reps');
@@ -2724,7 +2746,7 @@ var INFO={
     var b=ev.target.closest('[data-act]');if(!b)return;
     var a=b.dataset.act,d=b.dataset,D=U.day?dayById(U.day):null,lg=D&&U.view==='session'?getLog(D.id):null;
     if(a==='tstop'){stopTimer();return}
-    if(a==='tnext'){if(T.i<T.ph.length-1)begin(T.i+1);else stopTimer();return}
+    if(a==='tnext'){var cp2=T.ph&&T.ph[T.i];if(cp2&&cp2.rec){hangDone(cp2.rec,Math.min(cp2.s,Math.round((Date.now()-T.t0)/1000)));return}if(T.i<T.ph.length-1)begin(T.i+1);else stopTimer();return}
     if(a==='tab'){U.view=d.v;U.msg='';U.ask=false;if(d.v==='review'||d.v==='reports')ghReview(false);if(d.v==='today')setTimeout(function(){whSync(false)},0)}
     else if(a==='start'){LIFTS.forEach(function(L){S.tm[L.k]=Core.rnd(exEst(L.k)*.9,inc(),'near')});
       var ob=parseFloat(U.obw);if(ob>0)S.bw.push({d:today(),w:ob});S.onboarded=true;U.view='today'}
@@ -2824,6 +2846,7 @@ var INFO={
     else if(a==='undismiss'){delete S.dismiss[d.id]}
     else if(a==='fb'){lg.fb=lg.fb||{};var fv=+d.v;lg.fb[d.k]=lg.fb[d.k]===fv?null:fv;lg.fb.t=Date.now()}
     else if(a==='hrcon'){hrConnect();return}
+    else if(a==='hgo'){hangGo(d.id,+d.i);if(lg){touch(lg);save()}return}
     else if(a==='hrautot'){S.hrAuto=S.hrAuto===false?true:false}
     else if(a==='irate'){var is3=(S.issues||[]).filter(function(x){return x.id===d.iss})[0];if(is3){var k3=lkey(U.day);is3.ratings=is3.ratings.filter(function(r){return !(r.k===k3&&r.ex===d.ex&&!r.base)});is3.ratings.push({d:today(),v:+d.v,ex:d.ex,k:k3});rehabProgress(is3)}}
     else if(a==='iresolve'||a==='istop'){var is4=(S.issues||[]).filter(function(x){return x.id===d.id})[0];if(is4){is4.active=false;if(a==='iresolve')is4.resolved=today();else is4.stopped=today()}}
@@ -2880,6 +2903,7 @@ var INFO={
     else if(t.dataset.mw!=null&&lg){if(isFinite(v))setMS(lg,+t.dataset.mw,{w:v});save()}
     else if(t.dataset.mr!=null&&lg){if(isFinite(v))setMS(lg,+t.dataset.mr,{r:Math.round(v)});save()}
     else if(t.dataset.xw&&lg){var xs=lg.xs[t.dataset.xw]=lg.xs[t.dataset.xw]||[],i=+t.dataset.i;xs[i]=xs[i]||{};xs[i].w=t.value===''?null:v;if(t.value!==''&&i===0&&!(lg.ex[t.dataset.xw]||[])[0])S.loads[t.dataset.xw]=v;save()}
+    else if(t.dataset.hs&&lg){var hs=lg.xs[t.dataset.hs]=lg.xs[t.dataset.hs]||[],ih=+t.dataset.i;hs[ih]=hs[ih]||{};hs[ih].sec=t.value===''?null:Math.max(0,Math.round(v));if(hs[ih].sec>0){lg.ex[t.dataset.hs]=lg.ex[t.dataset.hs]||[];if(!lg.ex[t.dataset.hs][ih]){lg.ex[t.dataset.hs][ih]=true;touch(lg);stamp(lg,t.dataset.hs,ih)}}save()}
     else if(t.dataset.xr&&lg){var xr=lg.xs[t.dataset.xr]=lg.xs[t.dataset.xr]||[],ir=+t.dataset.i;xr[ir]=xr[ir]||{};xr[ir].r=t.value===''?null:Math.round(v);if(t.dataset.xr==='pullup')puBest(lg);save()}
     else if(t.dataset.cf&&D){var c=cardioEntry(t.dataset.k,D,t.dataset.k.split('-').pop());c[t.dataset.cf]=t.value===''?null:v;save()}
     else if(t.dataset.pf&&U.pf){U.pf[t.dataset.pf]=t.value}
