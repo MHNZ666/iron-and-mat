@@ -767,7 +767,7 @@ var INFO={
 </script>
 <script>
 (function(){
-  var KEY='iron-mat-v1',VERSION='5.6.4 (29 Nov 2026)';
+  var KEY='iron-mat-v1',VERSION='5.6.5 (29 Nov 2026)';
   var LIFTS=[
     {k:'press',n:'Overhead Press',up:true},{k:'dead',n:'Deadlift',up:false},
     {k:'bench',n:'Bench Press',up:true},{k:'squat',n:'Squat',up:false}
@@ -816,6 +816,7 @@ var INFO={
   function mergeCustom(){Object.keys(S.custom||{}).forEach(function(k){EX[k]=S.custom[k]})}
   mergeCustom();
   setTimeout(function(){migrateReports();
+    try{var sn=S.whBodySeen;if(sn&&ymdOf(sn.t)===today()){var tb2=(S.bw||[]).filter(function(x){return x.d===today()})[0];if(!tb2||(!tb2.t&&tb2.w!==sn.w)){addWeight(today(),sn.w,'whoop',null,sn.t);save()}}}catch(e){}
     S.goals=S.goals||{};if(!S.goals.bw&&S.onboarded){S.goals.bw={to:100,from:bwNow()?+bwNow():null,set:today()};save()}
     // sessions finished before set timing existed get an even split of their time across the sets done
     try{var ch=false;Object.keys(S.logs).forEach(function(k){var l=S.logs[k],D=dayById(k.split('-')[2]);if(l.done&&l.t0&&!l.sets&&D){buildSets(D,l);ch=true}else if(l.done&&l.sets&&l.wh&&!l.hrs&&!l.hrEst){if(estHR(l))ch=true}});if(ch){save();V()}}catch(e){}
@@ -1774,10 +1775,10 @@ var INFO={
     location.href='https://api.prod.whoop.com/oauth/oauth2/auth?response_type=code&client_id='+WHOOP_ID+'&redirect_uri='+encodeURIComponent(WHOOP_REDIRECT)+'&scope='+encodeURIComponent('offline read:recovery read:cycles read:sleep read:workout read:profile read:body_measurement')+'&state='+st;
   }
   /* ---------- bodyweight: your Withings scale reaches the app through WHOOP, or directly ---------- */
-  function addWeight(d,w,src,x){
-    // one entry per day; a scale reading beats a typed one, which beats WHOOP's copy
-    var P={withings:3,manual:2,whoop:1},e={d:d,w:Math.round(w*10)/10,src:src};if(x){if(x.fat)e.fat=x.fat;if(x.muscle)e.muscle=x.muscle}
-    S.bw=S.bw||[];for(var i=0;i<S.bw.length;i++)if(S.bw[i].d===d){if((P[src]||2)>=(P[S.bw[i].src]||2))S.bw[i]=e;return}
+  function addWeight(d,w,src,x,t){
+    // one entry per day: the newest reading wins, whether typed, from WHOOP or from Withings
+    var e={d:d,w:Math.round(w*10)/10,src:src,t:t||Date.now()};if(x){if(x.fat)e.fat=x.fat;if(x.muscle)e.muscle=x.muscle}
+    S.bw=S.bw||[];for(var i=0;i<S.bw.length;i++)if(S.bw[i].d===d){if(e.t>=(S.bw[i].t||0))S.bw[i]=e;return}
     S.bw.push(e);S.bw.sort(function(a,b){return a.d<b.d?-1:a.d>b.d?1:0});
   }
   var WIKEY='iron-mat-withings',WI={busy:false,msg:''};
@@ -1801,7 +1802,7 @@ var INFO={
     var c=wiCfg();if(!c.refresh||WI.busy)return;if(!force&&c.last&&Date.now()-c.last<30*60000)return;
     WI.busy=true;var since=c.since||Math.floor((Date.now()-365*864e5)/1000);
     wiToken().then(function(tok){return srv('/withings/weight',{access_token:tok,since:since})}).then(function(j){
-      (j.measures||[]).sort(function(a,b){return a.t-b.t}).forEach(function(m){addWeight(ymdOf(m.t),m.w,'withings',{fat:m.fatPct,muscle:m.muscleKg})});
+      (j.measures||[]).sort(function(a,b){return a.t-b.t}).forEach(function(m){addWeight(ymdOf(m.t),m.w,'withings',{fat:m.fatPct,muscle:m.muscleKg},m.t)});
       var c2=wiCfg();c2.last=Date.now();c2.since=Math.floor(Date.now()/1000)-3*86400;setWi(c2);WI.msg='';save();
     }).catch(function(e){WI.msg=e&&e.none?'':srvErr(e,'Withings')}).then(function(){WI.busy=false;V()});
   }
@@ -2467,12 +2468,13 @@ var INFO={
   function tgtText(t){return [t.w?t.w+' W avg':'',t.lvl?'level '+t.lvl:'',t.speed?t.speed+' km/h':'',t.incline!=null&&t.incline!==''?'incline '+t.incline+'%':'',t.hrLo&&t.hrHi?'HR '+t.hrLo+'–'+t.hrHi:'',t.min?t.min+' min':''].filter(Boolean).join(', ')+(t.note?'. '+t.note:'')}
   function vReview(){
     var h='<h1>Review</h1><p class="sub">Checks your lifts against each other and your bodyweight, and adds accessory work where something lags. It updates every time you log.</p>';
+    var tb=(S.bw||[]).filter(function(x){return x.d===today()})[0];
     var trend=A.trend?(A.trend.pct>=0?'+':'')+Math.round(A.trend.pct*1000)/10+'% over '+A.trend.days+' days':'Log weekly to see a trend';
     h+='<h2>You</h2><div class="card"><div class="fields" style="grid-template-columns:1fr 1fr 1fr">'+
       '<label class="f">Height (cm)<input type="number" inputmode="decimal" data-h="1" value="'+esc(S.h)+'"></label>'+
       '<label class="f">Weight (kg)<input type="number" inputmode="decimal" id="bwin" value="'+esc(bwNow())+'"></label>'+
       '<label class="f">Pull-ups<input type="number" inputmode="numeric" data-pu="1" value="'+esc(S.pu)+'" placeholder="best"></label></div>'+
-      '<div style="margin-top:10px"><button class="btn w" type="button" data-act="bwlog">Log today’s bodyweight</button></div><div class="note">'+trend+(whCfg().refresh?' · Bodyweight also syncs from WHOOP.':'')+'</div>'+(S.whBodySeen?'<div class="note">WHOOP last sent <b>'+S.whBodySeen.w+' kg</b> at '+new Date(S.whBodySeen.t).toLocaleString('en-AU',{weekday:'short',hour:'numeric',minute:'2-digit'})+'. This is the weight in your WHOOP profile; if WHOOP shows a newer scale reading elsewhere, it is not shared with other apps, so log it here or connect Withings in Settings. <button type="button" class="linkb" data-act="whsyncnow">Check WHOOP now</button></div>':'')+
+      '<div style="margin-top:10px"><button class="btn w" type="button" data-act="bwlog">Log today’s bodyweight</button></div><div class="note">'+(U.bwmsg?esc(U.bwmsg)+' ':'')+(tb?'Today: <b>'+tb.w+' kg</b> from '+(tb.src==='manual'?'you':tb.src==='whoop'?'WHOOP':tb.src==='withings'?'your Withings scale':'you')+'. ':'')+trend+(whCfg().refresh?' · Bodyweight also syncs from WHOOP; the newest reading of the day wins.':'')+'</div>'+(S.whBodySeen?'<div class="note">WHOOP last sent <b>'+S.whBodySeen.w+' kg</b> at '+new Date(S.whBodySeen.t).toLocaleString('en-AU',{weekday:'short',hour:'numeric',minute:'2-digit'})+'. This is the weight in your WHOOP profile; if WHOOP shows a newer scale reading elsewhere, it is not shared with other apps, so log it here or connect Withings in Settings. <button type="button" class="linkb" data-act="whsyncnow">Check WHOOP now</button></div>':'')+
       (S.bw.length>=2?line(S.bw.slice(-20).map(function(x){return +x.w}),null,'kg','Bodyweight over time'):'')+'</div>';
     h+='<h2>Bloodwork</h2><div class="card">'+labsCard()+'</div><h2>'+esc((S.trt&&S.trt.name)||'Medication')+' log</h2><div class="card">'+trtCard()+'</div>';
     h+='<h2>Health and life changes</h2><div class="card">'+eventsCard()+'</div>';
@@ -2800,7 +2802,7 @@ var INFO={
     else if(a==='set'){S[d.p]=d.p==='small'?d.v==='1':d.p==='step'?+d.v:d.v}
     else if(a==='mslog'){var mr={d:today()},any=false;['arm','chest','sh','waist'].forEach(function(k){var v=parseFloat($('ms-'+k).value);if(v>0){mr[k]=v;any=true}});
       if(any){S.meas=S.meas||[];if(S.meas.length&&S.meas[S.meas.length-1].d===mr.d)S.meas[S.meas.length-1]=mr;else S.meas.push(mr)}}
-    else if(a==='bwlog'){var w=parseFloat($('bwin').value);if(w>0)addWeight(today(),w,'manual')}
+    else if(a==='bwlog'){var w=parseFloat($('bwin').value),cur=(S.bw||[]).filter(function(x){return x.d===today()})[0];if(w>0&&!(cur&&Math.abs(cur.w-w)<0.05))addWeight(today(),w,'manual');U.bwmsg=w>0?(cur&&Math.abs(cur.w-w)<0.05?'Already logged for today.':'Logged '+w+' kg for today.'):''}
     else if(a==='dismiss'){S.dismiss[d.id]=true}
     else if(a==='undismiss'){delete S.dismiss[d.id]}
     else if(a==='fb'){lg.fb=lg.fb||{};var fv=+d.v;lg.fb[d.k]=lg.fb[d.k]===fv?null:fv;lg.fb.t=Date.now()}
