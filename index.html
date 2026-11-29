@@ -767,7 +767,7 @@ var INFO={
 </script>
 <script>
 (function(){
-  var KEY='iron-mat-v1',VERSION='5.6 (29 Nov 2026)';
+  var KEY='iron-mat-v1',VERSION='5.6.1 (29 Nov 2026)';
   var LIFTS=[
     {k:'press',n:'Overhead Press',up:true},{k:'dead',n:'Deadlift',up:false},
     {k:'bench',n:'Bench Press',up:true},{k:'squat',n:'Squat',up:false}
@@ -1988,7 +1988,7 @@ var INFO={
       if(o.rec==null&&y.rec!=null){o.rec=y.rec;o.hrv=y.hrv;o.rhr=y.rhr;o.old=true}
       var body=r[3];
       if(body){if(body.height_meter&&!S.h)S.h=Math.round(body.height_meter*100);
-        if(body.weight_kilogram){var bw=Math.round(body.weight_kilogram*10)/10;if(S.whBody!==bw){S.whBody=bw;addWeight(today(),bw,'whoop')}}
+        if(body.weight_kilogram){var bw=Math.round(body.weight_kilogram*10)/10;S.whBodySeen={w:bw,t:Date.now()};if(S.whBody!==bw){S.whBody=bw;addWeight(today(),bw,'whoop')}}
         if(body.max_heart_rate)o.maxhr=body.max_heart_rate}
       S.whoop=o;WH.msg='';save();
     },function(e){WH.msg=e&&e.none?'':srvErr(e,'WHOOP')}).then(function(){WH.busy=false;V();whMatch();wiSync(false);whBackfill()});
@@ -2457,7 +2457,7 @@ var INFO={
       '<label class="f">Height (cm)<input type="number" inputmode="decimal" data-h="1" value="'+esc(S.h)+'"></label>'+
       '<label class="f">Weight (kg)<input type="number" inputmode="decimal" id="bwin" value="'+esc(bwNow())+'"></label>'+
       '<label class="f">Pull-ups<input type="number" inputmode="numeric" data-pu="1" value="'+esc(S.pu)+'" placeholder="best"></label></div>'+
-      '<div style="margin-top:10px"><button class="btn w" type="button" data-act="bwlog">Log today’s bodyweight</button></div><div class="note">'+trend+(whCfg().refresh?' · Bodyweight also syncs from WHOOP.':'')+'</div>'+
+      '<div style="margin-top:10px"><button class="btn w" type="button" data-act="bwlog">Log today’s bodyweight</button></div><div class="note">'+trend+(whCfg().refresh?' · Bodyweight also syncs from WHOOP.':'')+'</div>'+(S.whBodySeen?'<div class="note">WHOOP last sent <b>'+S.whBodySeen.w+' kg</b> at '+new Date(S.whBodySeen.t).toLocaleString('en-AU',{weekday:'short',hour:'numeric',minute:'2-digit'})+'. This is the weight in your WHOOP profile; if WHOOP shows a newer scale reading elsewhere, it is not shared with other apps, so log it here or connect Withings in Settings. <button type="button" class="linkb" data-act="whsyncnow">Check WHOOP now</button></div>':'')+
       (S.bw.length>=2?line(S.bw.slice(-20).map(function(x){return +x.w}),null,'kg','Bodyweight over time'):'')+'</div>';
     h+='<h2>Bloodwork</h2><div class="card">'+labsCard()+'</div><h2>'+esc((S.trt&&S.trt.name)||'Medication')+' log</h2><div class="card">'+trtCard()+'</div>';
     h+='<h2>Health and life changes</h2><div class="card">'+eventsCard()+'</div>';
@@ -2819,6 +2819,7 @@ var INFO={
     else if(a==='ghsave'){var rp=$('ghrepo').value.trim().replace(/^https:\/\/github.com\//,'').replace(/\/$/,''),tk=$('ghtoken').value.trim();
       if(rp&&!/^[\w.-]+\/[\w.-]+$/.test(rp)){GH.msg='Repo should look like MHNZ666/iron-and-mat-data.';paintGh();return}
       var o=ghCfg();o.repo=rp;o.token=tk;setGh(o);GH.msg=rp&&tk?'Saved. Tap Back up now to test it.':'Cleared.';V();return}
+    else if(a==='whsyncnow'){whSync(true);setTimeout(V,3000);return}
     else if(a==='wisave'){var wc2=wiCfg();wc2.id=$('wiid').value.trim();setWi(wc2);WI.msg=wc2.id?'Saved. Now tap Connect Withings.':''}
     else if(a==='wiconnect'){wiConnect();return}
     else if(a==='wisync'){wiSync(true);return}
