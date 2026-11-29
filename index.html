@@ -147,6 +147,7 @@ svg text{fill:var(--dim);font:600 11px var(--body)}
 .pv button{min-height:48px;border:1px solid var(--line);background:var(--panel2);border-radius:10px;font:700 18px var(--body)}
 .pv button[aria-pressed="true"]{background:var(--knee);color:var(--bg);border-color:var(--knee)}
 .st{width:100%;border-collapse:collapse;margin-top:8px;font:13px var(--body)}.st th,.st td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}.st th{color:var(--dim);font-weight:600}
+.st.sc th,.st.sc td{padding:5px 4px;font-size:13px}.st.sc td:first-child{white-space:normal;min-width:110px}
 .pv.fb button{font:600 13px var(--body);min-height:44px;padding:4px}
 .pv.fb3{grid-template-columns:repeat(3,1fr)}
 .pv button.hi[aria-pressed="true"]{background:var(--sig);border-color:var(--sig)}
@@ -767,7 +768,7 @@ var INFO={
 </script>
 <script>
 (function(){
-  var KEY='iron-mat-v1',VERSION='5.7.1 (29 Nov 2026)';
+  var KEY='iron-mat-v1',VERSION='5.7.2 (29 Nov 2026)';
   var LIFTS=[
     {k:'press',n:'Overhead Press',up:true},{k:'dead',n:'Deadlift',up:false},
     {k:'bench',n:'Bench Press',up:true},{k:'squat',n:'Squat',up:false}
@@ -1047,7 +1048,7 @@ var INFO={
   }
   function scoreTable(rows){
     var dl=function(a,b,down){if(a==null||b==null)return '–';var x=Math.round((a-b)*100)/100;if(!x)return '0';var good=down?x<0:x>0;return '<span style="color:'+(good?'var(--ok)':'var(--sig)')+'">'+(x>0?'+':'')+x+'</span>'};
-    return '<div style="overflow-x:auto"><table class="st"><tr><th></th><th>Now</th><th>vs 1 wk</th><th>vs 4 wk</th><th>vs start</th></tr>'+rows.map(function(r){return '<tr><td>'+esc(r.n)+'</td><td>'+r.v[0]+(r.u?' '+r.u:'')+'</td><td>'+dl(r.v[0],r.v[1],r.down)+'</td><td>'+dl(r.v[0],r.v[2],r.down)+'</td><td>'+dl(r.v[0],r.v[3],r.down)+'</td></tr>'}).join('')+'</table></div>';
+    return '<div class="note" style="margin:0 0 4px">Change against 1 week ago, 4 weeks ago and your start.</div><div style="overflow-x:auto"><table class="st sc"><tr><th></th><th>Now</th><th>1 wk</th><th>4 wk</th><th>Start</th></tr>'+rows.map(function(r){return '<tr><td>'+esc(r.n)+'</td><td>'+r.v[0]+(r.u?' '+r.u:'')+'</td><td>'+dl(r.v[0],r.v[1],r.down)+'</td><td>'+dl(r.v[0],r.v[2],r.down)+'</td><td>'+dl(r.v[0],r.v[3],r.down)+'</td></tr>'}).join('')+'</table></div>';
   }
   function painTimeline(){
     // per body part, average pain per week over the last 6 weeks (flags and weekly checks)
@@ -2459,7 +2460,7 @@ var INFO={
       h+='<div class="card rep"'+(r.seen?'':' style="border-color:var(--sig)"')+'><button type="button" class="rh" data-act="ropen" data-id="'+r.id+'" style="border:0;background:none;padding:0;width:100%;text-align:left;color:inherit" aria-expanded="'+open+'"><span><span class="note" style="margin:0">'+new Date(r.t).toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short',year:'numeric'})+'</span><h3>'+esc(r.title)+'</h3></span><span class="kind'+(r.kind==='weekly'?' weekly':'')+'">'+(r.kind==='weekly'?'Weekly':'On demand')+'</span></button>';
       if(!open){h+='<div class="note">'+esc(first)+(first.length>=140?'…':'')+'</div></div>';return}
       if(r.range)h+='<div class="note" style="margin:6px 0 0">'+esc(r.range)+'</div>';
-      if(r.cut)h+='<div class="note" style="color:var(--knee)">This report was cut short, so a section or two may be missing.</div>';
+      if(r.cut)h+='<div class="note" style="color:var(--knee)">This report was cut short, so a section or two may be missing. Creating it again usually works.'+(r.raw?' <button type="button" class="linkb" data-act="rraw">'+(U.rraw===r.id?'Hide':'Show')+' Claude\'s raw reply ('+r.raw.length+' characters)</button>':'')+'</div>'+(U.rraw===r.id?'<pre class="note" style="white-space:pre-wrap;word-break:break-word;max-height:300px;overflow:auto">'+esc(r.raw.slice(0,6000))+'</pre>':'');
       var secs2=r.sections.slice(),s0=secs2.length&&/summary/i.test(secs2[0].h)?secs2.shift():null;
       if(s0)h+='<div class="rsec"><h4>'+esc(s0.h)+'</h4><p>'+esc(s0.t)+'</p></div>';
       h+=cardHtml(r.card);
@@ -2761,6 +2762,7 @@ var INFO={
     else if(a==='xsave'){var f2=U.xw,rec2={id:f2.id||('x'+Date.now()),d:f2.d,type:f2.type,start:f2.start||'',min:num(f2.min),dist:num(f2.dist),hr:num(f2.hr),rpe:f2.rpe||null,note:String(f2.note||'').slice(0,500)};
       S.extra=(S.extra||[]).filter(function(e){return e.id!==rec2.id}).concat([rec2]).sort(function(p,q){return p.d<q.d?-1:1});U.xw=null;setTimeout(function(){ghBackup(false)},300)}
     else if(a==='rnew'){U.rpick=true}
+    else if(a==='rraw'){U.rraw=U.rraw===U.ropen?null:U.ropen}
     else if(a==='repclear'){if(U.repclear){S.reports=[];S.remote=null;S.claude=null;U.repclear=false;U.ropen=null}else U.repclear=true}
     else if(a==='rper'){runReport(d.v);return}
     else if(a==='rpclose'){U.rpick=false}
