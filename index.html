@@ -767,7 +767,7 @@ var INFO={
 </script>
 <script>
 (function(){
-  var KEY='iron-mat-v1',VERSION='5.6.1 (29 Nov 2026)';
+  var KEY='iron-mat-v1',VERSION='5.6.2 (29 Nov 2026)';
   var LIFTS=[
     {k:'press',n:'Overhead Press',up:true},{k:'dead',n:'Deadlift',up:false},
     {k:'bench',n:'Bench Press',up:true},{k:'squat',n:'Squat',up:false}
@@ -1751,8 +1751,11 @@ var INFO={
   var WHOOP_ID='e798cfd7-c84d-4bf3-bb0f-71b74be49c6d',WHOOP_REDIRECT='https://mhnz666.github.io/iron-and-mat/',WKEY='iron-mat-whoop',WH={busy:false,msg:''};
   function whCfg(){try{return JSON.parse(localStorage.getItem(WKEY)||'{}')}catch(e){return {}}}
   function setWh(o){try{localStorage.setItem(WKEY,JSON.stringify(o))}catch(e){}}
-  function srv(path,body){var c=apiCfg();
-    return fetch(c.url.replace(/\/$/,'')+path,{method:'POST',headers:{'Content-Type':'application/json','X-Access-Code':c.code||''},body:JSON.stringify(body)})
+  function srv(path,body,ms){var c=apiCfg();
+    // every request gives up after a time limit, so a bad connection can never leave the app stuck
+    var lim=ms||(/^\/(labs|cardio)\//.test(path)?240000:/^\/review/.test(path)?300000:30000),ac=typeof AbortController!=='undefined'?new AbortController():null,tm=ac?setTimeout(function(){ac.abort()},lim):null;
+    return fetch(c.url.replace(/\/$/,'')+path,{method:'POST',headers:{'Content-Type':'application/json','X-Access-Code':c.code||''},body:JSON.stringify(body),signal:ac?ac.signal:undefined})
+      .then(function(r){if(tm)clearTimeout(tm);return r},function(e){if(tm)clearTimeout(tm);throw e&&e.name==='AbortError'?{status:0,timeout:true,msg:'The connection timed out.'}:e})
       .then(function(r){return r.json().catch(function(){return {}}).then(function(j){if(!r.ok)throw {status:r.status,msg:j&&j.error};if(j&&j._status>=400)throw {status:j._status,msg:j.error};return j})})}
   function srvReport(body){
     // reports stream back as Claude writes them; an older server still answers with JSON
@@ -1816,7 +1819,7 @@ var INFO={
       setWh({access:j.access_token,refresh:j.refresh_token,exp:Date.now()+(+j.expires_in||3600)*1000});WH.msg='WHOOP connected.';WH.busy=false;whSync(true);V();
     },function(e){WH.busy=false;WH.msg=srvErr(e,'WHOOP');V()});
   }
-  function srvErr(e,what){var s=e&&e.status;if(s===401&&e.msg&&/access code/i.test(e.msg))return 'Your server did not accept the access code. Check it in Settings.';
+  function srvErr(e,what){var s=e&&e.status;if(e&&e.timeout)return what+' took too long to answer, probably a weak connection. Tap ↻ to try again.';if(s===401&&e.msg&&/access code/i.test(e.msg))return 'Your server did not accept the access code. Check it in Settings.';
     if(s===401)return what+' did not accept the login. Tap Connect WHOOP again.';if(s===403)return 'Your server is not allowing this site. Check ALLOWED_ORIGIN in Cloudflare.';
     if(s===500)return (e.msg||'Server setting missing')+' Check the variables in Cloudflare.';if(s===429)return what+' is busy. Try again in a few minutes.';
     return s?'The server returned an error ('+s+').':'Could not reach your server, or it blocked this site. Open the server address in Chrome: it should say "Iron and Mat server is running". If it does, check ALLOWED_ORIGIN in Cloudflare is exactly https://mhnz666.github.io (no slash at the end).'}
@@ -1965,14 +1968,17 @@ var INFO={
     return h;
   }
   function whSync(force){
-    var w=whCfg();if(!w.refresh||WH.busy)return;
+    var w=whCfg();if(!w.refresh)return;if(WH.busy&&Date.now()-(WH.busyAt||0)<(force?8000:45000))return;
     if(!force&&S.whoop&&Date.now()-S.whoop.t<5*60000)return;
-    WH.busy=true;
+    WH.busy=true;WH.busyAt=Date.now();var gen=WH.gen=(WH.gen||0)+1;if(force){WH.msg='';paintWh()}
     var since=new Date(Date.now()-14*864e5).toISOString(),nil=function(){return null};
     Promise.all([whGet('/v2/recovery?limit=14').catch(nil),whGet('/v2/activity/sleep?limit=20').catch(nil),
       whGet('/v2/cycle?limit=14').catch(function(){return whGet('/v1/cycle?limit=14').catch(nil)}),whGet('/v2/user/measurement/body').catch(nil),
       whGet('/v2/activity/workout?start='+encodeURIComponent(since)+'&limit=25').catch(nil)])
     .then(function(r){
+      // nothing came back (weak connection or timeout): keep what you had and say so
+      if(gen!==WH.gen)return;   // a newer check has started; let that one finish
+      if(!r[0]&&!r[1]){WH.msg='WHOOP could not be reached just now, probably a weak connection. Tap ↻ to try again.';return}
       var day={},put=function(d,o){var x=day[d]=day[d]||{d:d};Object.keys(o).forEach(function(k){if(o[k]!=null&&x[k]==null)x[k]=o[k]})};
       ((r[0]&&r[0].records)||[]).forEach(function(x){if(x.score)put(ymdOf(x.created_at||x.updated_at),recFields(x.score))});
       ((r[1]&&r[1].records)||[]).forEach(function(x){if(!x.score||x.nap)return;var st=x.score.stage_summary||{};
@@ -1986,12 +1992,13 @@ var INFO={
       S.whw=Object.keys(old).map(function(k){return old[k]}).sort(function(p,q){return p.start-q.start}).filter(function(x){return Date.now()-x.start<60*864e5});
       var t=byD[today()]||{},y=byD[ymdOf(Date.now()-864e5)]||{},o={t:Date.now(),d:today(),rec:t.rec,hrv:t.hrv,rhr:t.rhr,sleep:t.sleep,sleepH:t.sleepH,strain:t.strain};
       if(o.rec==null&&y.rec!=null){o.rec=y.rec;o.hrv=y.hrv;o.rhr=y.rhr;o.old=true}
+      var pw=S.whoop;if(pw&&pw.d===o.d)['rec','hrv','rhr','sleep','sleepH','strain'].forEach(function(k){if(o[k]==null&&pw[k]!=null)o[k]=pw[k]});
       var body=r[3];
       if(body){if(body.height_meter&&!S.h)S.h=Math.round(body.height_meter*100);
         if(body.weight_kilogram){var bw=Math.round(body.weight_kilogram*10)/10;S.whBodySeen={w:bw,t:Date.now()};if(S.whBody!==bw){S.whBody=bw;addWeight(today(),bw,'whoop')}}
         if(body.max_heart_rate)o.maxhr=body.max_heart_rate}
       S.whoop=o;WH.msg='';save();
-    },function(e){WH.msg=e&&e.none?'':srvErr(e,'WHOOP')}).then(function(){WH.busy=false;V();whMatch();wiSync(false);whBackfill()});
+    },function(e){if(gen===WH.gen)WH.msg=e&&e.none?'':srvErr(e,'WHOOP')}).then(function(){if(gen!==WH.gen)return;WH.busy=false;V();whMatch();wiSync(false);whBackfill()});
   }
   function zones(sc){var z=sc&&sc.zone_durations||sc&&sc.zone_duration;if(!z)return null;return ['zone_zero_milli','zone_one_milli','zone_two_milli','zone_three_milli','zone_four_milli','zone_five_milli'].map(function(k){return Math.round((+z[k]||0)/6000)/10})}
   function whMatch(){
@@ -2130,11 +2137,12 @@ var INFO={
     return {tot:tot,done:done};
   }
   function dayState(d){var lg=getLog(d.id);return lg.skipped?'skip':lg.done?'done':'open'}
+  function paintWh(){try{if(U.view==='today')V()}catch(e){}}
   function whoopCard(){
     var w=S.whoop,con=!!whCfg().refresh;
     if(!con)return '';
     if(!w||w.rec==null)return '<div class="card" style="margin-top:12px"><div class="note" style="margin:0">'+(WH.busy?'Fetching your WHOOP data…':esc(WH.msg||'No WHOOP recovery yet today.'))+'</div></div>';
-    var h='<div class="card whc" style="margin-top:12px"><div class="row"><span class="k2">WHOOP today</span><span class="row" style="gap:8px"><span class="note" style="margin:0">'+(WH.busy?'Updating…':'Updated '+new Date(w.t).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit'}))+'</span><button type="button" class="qb" data-act="whsync" aria-label="Refresh WHOOP data"'+(WH.busy?' disabled':'')+'>↻</button></span></div><div class="wgrid">'+
+    var h='<div class="card whc" style="margin-top:12px">'+(WH.msg&&!WH.busy?'<div class="note" style="margin:0 0 6px;color:var(--knee)">'+esc(WH.msg)+'</div>':'')+'<div class="row"><span class="k2">WHOOP today</span><span class="row" style="gap:8px"><span class="note" style="margin:0">'+(WH.busy?'Updating…':'Updated '+new Date(w.t).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit'}))+'</span><button type="button" class="qb" data-act="whsync" aria-label="Refresh WHOOP data"'+(WH.busy&&Date.now()-(WH.busyAt||0)<45000?' disabled':'')+'>↻</button></span></div><div class="wgrid">'+
       '<div><b style="color:'+recCol(w.rec)+'">'+w.rec+'%</b><small>Recovery</small></div><div><b>'+(w.hrv||'–')+'</b><small>HRV ms</small></div><div><b>'+(w.rhr||'–')+'</b><small>Resting HR</small></div><div><b>'+(w.sleep!=null?w.sleep+'%':'–')+'</b><small>Sleep'+(w.sleepH?' · '+w.sleepH+' h':'')+'</small></div><div><b>'+(w.strain!=null?w.strain:'–')+'</b><small>Day strain</small></div></div>';
     if(w.rec<34)h+='<div class="note" style="color:var(--sig)">Low recovery. Consider Heavy mat week for today, and stop last sets at the prescribed reps.</div>'+(S.heavy?'':'<button class="btn s" type="button" data-act="heavy" style="margin-top:6px">Turn on Heavy mat week</button>');
     else if(w.rec<67)h+='<div class="note">Moderate recovery. Train as planned, but do not chase a record if the warm-ups feel heavy.</div>';
