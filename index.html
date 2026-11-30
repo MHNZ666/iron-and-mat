@@ -768,7 +768,7 @@ var INFO={
 </script>
 <script>
 (function(){
-  var KEY='iron-mat-v1',VERSION='5.9 (30 Nov 2026)';
+  var KEY='iron-mat-v1',VERSION='6.0 (1 Dec 2026)';
   var LIFTS=[
     {k:'press',n:'Overhead Press',up:true},{k:'dead',n:'Deadlift',up:false},
     {k:'bench',n:'Bench Press',up:true},{k:'squat',n:'Squat',up:false}
@@ -782,7 +782,7 @@ var INFO={
     ex:{squat:{w:100,r:5},bench:{w:70,r:5},dead:{w:140,r:5},press:{w:47.5,r:5}},
     tm:{},cycle:1,week:0,logs:{},hist:[],loads:{},alts:{},pain:[],
     h:'',bw:[],pu:'',loadHist:{},dismiss:{},claude:null,reviewDue:false,u:0,
-    step:5,subs:{},custom:{},cardio:{},lnote:{},undo:null,wh:[],whoop:null,whw:[],extra:[],reports:[],ctarget:{},rw:{lvl:1,ok:0,hist:[]},meas:[],issues:[],goals:{},events:[],labs:[],doses:[],trt:{name:'Testosterone',unit:'mg'}}}
+    step:5,subs:{},custom:{},cardio:{},lnote:{},undo:null,wh:[],whoop:null,whw:[],extra:[],reports:[],ctarget:{},rw:{lvl:1,ok:0,hist:[]},meas:[],issues:[],goals:{},events:[],labs:[],doses:[],trt:{name:'Testosterone',unit:'mg'},bwFlag:{},goalsA:null,food:{},stress:{},photos:[],dlMode:'auto',lastDl:null,dlNext:false,resume:null,dlDone:0}}
   /* ---------- data safety: nothing is overwritten without a copy being kept first ---------- */
   var SNAPKEY='iron-mat-snapshots',Safe={blocked:false,warn:''};
   function nLogs(o){var n=0;Object.keys(o&&o.logs||{}).forEach(function(k){var l=o.logs[k];if(l&&(l.done||l.t0))n++});return n}
@@ -817,6 +817,13 @@ var INFO={
   function mergeCustom(){Object.keys(S.custom||{}).forEach(function(k){EX[k]=S.custom[k]})}
   mergeCustom();
   setTimeout(function(){migrateReports();
+    try{var chg=false;
+      if(!S.bwSeed1){S.bwFlag=S.bwFlag||{};['2026-11-29','2026-11-30','2026-12-01'].forEach(function(d){if(!S.bwFlag[d])S.bwFlag[d]='Bloated'});S.bwSeed1=1;chg=true}
+      if(!S.gaSeed1){if(!S.goalsA)S.goalsA={date:'2027-04-01',start:'2026-12-01',items:{bw:{to:102,from:109},squat:{to:115,from:78},bench:{to:100,from:87},dead:{to:145,from:91},press:{to:65,from:null}}};S.gaSeed1=1;chg=true}
+      if(S.goalsA)Object.keys(S.goalsA.items).forEach(function(k){var it=S.goalsA.items[k];if(it.from==null){var c0=gaCur(k);if(c0){it.from=Math.round(c0*10)/10;chg=true}}});
+      if(!S.dlMode){S.dlMode='auto';chg=true}
+      if(chg)save()}catch(e){}
+    loadProfile();
     // one-time correction: 30 Nov was 32 min of treadmill walking at 6 km/h and 2% incline, with no break
     try{if(!S.fix1130){Object.keys(S.logs).forEach(function(k){var l=S.logs[k],D=dayById(k.split('-')[2]);if(!D||D.lift||!l.t0||logDate(l)!=='2026-11-30')return;
       var c=S.cardio[k+'-cond']=S.cardio[k+'-cond']||{};c.d='2026-11-30';c.day=D.id;c.kind='cond';c.mode=c.mode||'zone2';c.type='tm_walk';c.machine='Walking (treadmill)';c.min=32;c.speed=6;c.incline=2;c.dist=3.2;
@@ -1032,7 +1039,7 @@ var INFO={
       (r.score<45?'<div class="note">Keep the main lift, stop the last set with 2 or more reps in the tank, and drop the optional extras.':'')+(r.score<45?'</div>':'')+'</div>';
   }
   function estAt(k,ds){var best=0,lim=addDays(ds,-42);S.hist.forEach(function(h){if(h.lift===k&&h.d<=ds&&h.d>lim&&h.e>best)best=h.e});if(!best){S.hist.forEach(function(h){if(h.lift===k&&h.d<=ds&&h.e>best)best=h.e})}return best||null}
-  function bwAt(ds){var v=null;(S.bw||[]).forEach(function(x){if(x.d<=ds)v=+x.w});return v}
+  function bwAt(ds){var v=null;(S.bw||[]).forEach(function(x){if(x.d<=ds&&!(S.bwFlag||{})[x.d])v=+x.w});return v}
   function z2eff(kind){var all=Object.keys(S.cardio).map(function(k){return S.cardio[k]}).filter(function(c){return c.mode==='zone2'}).sort(function(a,b){return a.d<b.d?-1:1});
     var tm=all.filter(function(c){return tmIndex(c)}).map(function(c){return {d:c.d,v:tmIndex(c)}}),w=all.filter(function(c){return num(c.w)&&num(c.hr)}).map(function(c){return {d:c.d,v:Math.round(num(c.w)/num(c.hr)*100)/100}});
     if(kind==='tm')return tm;if(kind==='w')return w;return tm.length>=w.length?tm:w}
@@ -1077,7 +1084,7 @@ var INFO={
   /* goals: a target, how far along you are, and when you will get there at your current rate */
   var GOALS=[{k:'bw',n:'Bodyweight',u:'kg'},{k:'squat',n:'Squat est. max',u:'kg'},{k:'bench',n:'Bench est. max',u:'kg'},{k:'dead',n:'Deadlift est. max',u:'kg'},{k:'press',n:'Press est. max',u:'kg'},{k:'pu',n:'Pull-ups',u:'reps'},{k:'z2',n:'Zone 2 watts per bpm',u:''}];
   function goalSeries(k){
-    if(k==='bw')return (S.bw||[]).map(function(x){return {d:x.d,v:+x.w}});
+    if(k==='bw')return bwClean().map(function(x){return {d:x.d,v:+x.w}});
     if(k==='pu')return S.pu?[{d:today(),v:+S.pu}]:[];
     if(k==='z2')return z2eff();
     return S.hist.filter(function(h){return h.lift===k&&h.e}).map(function(h){return {d:h.d,v:h.e}});
@@ -1112,6 +1119,241 @@ var INFO={
     var Lw=(A-0.8*Ib*M)/(1-0.8*Ib);Lw=Math.max(60,Math.min(A-3,Lw));
     lg.sets.forEach(function(s){var I=intens(s);s.max=Math.round(Lw+I*(M-Lw));s.avg=Math.round(Lw+0.8*I*(M-Lw));s.hre=1;delete s.rec});lg.hrEst=1;return true;
   }
+  /* ================= version 6: dates, weekly weight, April goals, food, deloads, photos ================= */
+  // ---------- dates: always the phone's own calendar, always with the weekday ----------
+  var MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],WDN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  function dObj(ds){return new Date(ds+'T12:00:00')}
+  function fmtD(ds,noYear){if(!ds)return '';var x=dObj(ds);return WDN[x.getDay()]+' '+x.getDate()+' '+MON[x.getMonth()]+(noYear?'':' '+x.getFullYear())}
+  function rangeLbl(a,b){var ya=a.slice(0,4)===b.slice(0,4);return fmtD(a,ya)+' – '+fmtD(b)}
+  function daysBetween(a,b){return Math.round((dObj(b)-dObj(a))/864e5)}
+  function nowLine(){var n=new Date();return 'Today is '+fmtD(today())+', '+hhmm(n.getTime())+' ('+tzName()+'). Count days from the calendar dates given, never assume the weekday.'}
+
+  // ---------- bodyweight: unusual days, 7-day and weekly averages ----------
+  var BWF=['Illness','Bloated','Big meal','Other'];
+  function bwFlag(d){return (S.bwFlag||{})[d]||''}
+  function bwClean(){return (S.bw||[]).filter(function(x){return !bwFlag(x.d)})}
+  function bwAvg7(endD){var e=endD||today(),s=addDays(e,-6),a=bwClean().filter(function(x){return x.d>=s&&x.d<=e}).map(function(x){return +x.w});return a.length?{v:Math.round(avg(a)*10)/10,n:a.length}:null}
+  function bwCurrent(){var a=bwAvg7();if(a)return a.v;var c=bwClean();return c.length?+c[c.length-1].w:bwNow()?+bwNow():null}
+  function bwWeeks(n){
+    // calendar weeks, Monday to Sunday, oldest first; unusual days are shown but left out of the average
+    var out=[],m0=mondayOf(today());
+    for(var i=n-1;i>=0;i--){var mo=addDays(m0,-7*i),su=addDays(mo,6),all=(S.bw||[]).filter(function(x){return x.d>=mo&&x.d<=su}),ok=all.filter(function(x){return !bwFlag(x.d)});
+      out.push({mo:mo,su:su,avg:ok.length?Math.round(avg(ok.map(function(x){return +x.w}))*10)/10:null,n:ok.length,flagged:all.length-ok.length,current:i===0})}
+    for(var j=1;j<out.length;j++)if(out[j].avg!=null&&out[j-1].avg!=null)out[j].ch=Math.round((out[j].avg-out[j-1].avg)*10)/10;
+    return out;
+  }
+  function bwWeeksCard(){
+    var W=bwWeeks(6).filter(function(w){return w.n||w.flagged}),fl=bwFlag(today());
+    var h='<div class="note" style="margin:10px 0 0;color:var(--ink)"><b>Unusual day?</b> Flag today and its weigh-in is shown but left out of averages and goals.</div><div class="chips">'+
+      BWF.map(function(f){return '<button type="button" class="chip" data-act="bwflag" data-v="'+f+'" aria-pressed="'+(fl===f)+'">'+f+'</button>'}).join('')+'</div>';
+    if(W.length)h+='<div style="overflow-x:auto"><table class="st sc"><tr><th>Week</th><th>Average</th><th>Change</th></tr>'+W.map(function(w){
+      return '<tr><td>'+rangeLbl(w.mo,w.su).replace(/ \d{4}$/,'')+(w.current?' (so far)':'')+'</td><td>'+(w.avg!=null?w.avg+' kg':'–')+'<span class="note" style="margin:0"> '+w.n+' day'+(w.n===1?'':'s')+(w.flagged?', '+w.flagged+' unusual':'')+'</span></td><td>'+(w.ch!=null?'<span style="color:'+(w.ch<=0?'var(--ok)':'var(--sig)')+'">'+(w.ch>0?'+':'')+w.ch+'</span>':'–')+'</td></tr>'}).join('')+'</table></div>';
+    var fd=Object.keys(S.bwFlag||{}).sort().slice(-5);
+    if(fd.length)h+='<div class="note">Unusual days: '+fd.map(function(d){var e=(S.bw||[]).filter(function(x){return x.d===d})[0];return fmtD(d,true)+' ('+esc(bwFlag(d).toLowerCase())+(e?', '+e.w+' kg':'')+') <button type="button" class="linkb" data-act="bwunflag" data-d="'+d+'">unflag</button>'}).join(' · ')+'</div>';
+    return h;
+  }
+
+  // ---------- April goals (dated targets) ----------
+  var GA_LBL={bw:'Bodyweight',squat:'Squat',bench:'Bench press',dead:'Deadlift',press:'Overhead press'};
+  function gaCur(k){if(k==='bw')return bwCurrent();var e=estAt(k,today());return e?Math.round(e*10)/10:null}
+  function gaRate(k){
+    // recent rate per week over the last 6 weeks (bodyweight leaves out unusual days)
+    var pts=k==='bw'?bwClean().map(function(x){return {d:x.d,v:+x.w}}):S.hist.filter(function(h){return h.lift===k&&h.e}).map(function(h){return {d:h.d,v:h.e}});
+    pts=pts.filter(function(p){return p.d>=addDays(today(),-42)});var sl=slopePerDay(pts);return sl==null?null:Math.round(sl*7*100)/100;
+  }
+  function aprilStatus(){
+    var G=S.goalsA;if(!G||!G.date)return null;var t=today(),total=Math.max(1,daysBetween(G.start,G.date)),el=Math.max(0,daysBetween(G.start,t)),left=daysBetween(t,G.date);
+    var rows=Object.keys(GA_LBL).filter(function(k){return G.items[k]&&G.items[k].to}).map(function(k){
+      var it=G.items[k],cur=gaCur(k),from=it.from!=null?+it.from:cur,to=+it.to;if(cur==null||from==null)return {k:k,n:GA_LBL[k],to:to,cur:null};
+      var dir=to>=from?1:-1,exp=from+(to-from)*Math.min(1,el/total),tol=k==='bw'?0.5:Math.max(2.5,to*0.02),diff=(cur-exp)*dir;
+      var st=Math.abs(to-cur)<0.05||(cur-to)*dir>=0?'reached':diff>tol?'ahead':diff<-tol?'behind':'on track',rate=gaRate(k),need=left>0?Math.round((to-cur)/(left/7)*100)/100:null;
+      return {k:k,n:GA_LBL[k],cur:Math.round(cur*10)/10,from:from,to:to,exp:Math.round(exp*10)/10,status:st,need:need,rate:rate,proj:rate!=null&&left>0?Math.round((cur+rate*left/7)*10)/10:null,u:'kg'}});
+    return {date:G.date,start:G.start,left:left,weeks:Math.round(left/7*10)/10,rows:rows};
+  }
+  function aprilCard(){
+    var A2=aprilStatus();if(!A2)return '';var col={ahead:'var(--ok)','on track':'var(--ok)',behind:'var(--sig)',reached:'var(--ok)'};
+    var h='<div class="row"><b>Goals for '+fmtD(A2.date)+'</b><span class="pill">'+A2.left+' days · '+A2.weeks+' weeks left</span></div><div class="note" style="margin:2px 0 0">Started '+fmtD(A2.start)+'. Lifts are estimated one-rep maxes; bodyweight is your 7-day average, leaving out unusual days.</div>';
+    h+='<div style="overflow-x:auto"><table class="st sc"><tr><th></th><th>Now</th><th>Target</th><th>Needed / wk</th><th></th></tr>'+A2.rows.map(function(r){
+      if(r.cur==null)return '<tr><td>'+r.n+'</td><td>–</td><td>'+r.to+' kg</td><td></td><td class="note" style="margin:0">after your first session</td></tr>';
+      return '<tr><td>'+r.n+'</td><td>'+r.cur+'</td><td>'+r.to+'</td><td>'+(r.need!=null?(r.need>0?'+':'')+r.need:'–')+'</td><td style="color:'+col[r.status]+'">'+r.status+'</td></tr>'}).join('')+'</table></div>';
+    var pj=A2.rows.filter(function(r){return r.proj!=null}).map(function(r){return r.n+' '+r.proj});
+    if(pj.length)h+='<div class="note">At your rate over the last 6 weeks, by '+fmtD(A2.date,true)+': '+pj.join(' · ')+'.</div>';
+    h+='<div style="margin-top:8px"><button type="button" class="linkb" data-act="gaedit">'+(U.gaedit?'Close':'Edit goals')+'</button></div>';
+    if(U.gaedit){var G=S.goalsA;h+='<div class="fields" style="grid-template-columns:1fr 1fr;margin-top:8px"><label class="f">Goal date<input type="date" id="ga-date" value="'+esc(G.date)+'"></label>'+Object.keys(GA_LBL).map(function(k){return '<label class="f">'+GA_LBL[k]+' target<input type="number" inputmode="decimal" id="ga-'+k+'" value="'+esc(G.items[k]&&G.items[k].to||'')+'"></label>'}).join('')+'</div><div style="margin-top:8px"><button class="btn w" type="button" data-act="gasave">Save goals</button></div>'}
+    return h;
+  }
+
+  // ---------- food: daily totals, MyFitnessPal CSV, maintenance and the deficit for the goal ----------
+  var KPK=7700;   // kcal in a kilogram of body fat
+  function foodLog(){return S.food||{}}
+  function foodDays(a,b){var F=foodLog();return Object.keys(F).filter(function(d){return d>=a&&d<=b&&+F[d].kcal>0}).sort()}
+  function calTrigger(){
+    // weekly average fell by less than 0.25 kg in each of the last two complete weeks
+    var W=bwWeeks(4).filter(function(w){return !w.current});if(W.length<3)return null;var a=W[W.length-3],b=W[W.length-2],c=W[W.length-1];
+    if([a,b,c].some(function(w){return w.avg==null||w.n<3}))return null;
+    var d1=b.avg-a.avg,d2=c.avg-b.avg;return d1>-0.25&&d2>-0.25?{d1:Math.round(d1*10)/10,d2:Math.round(d2*10)/10,weeks:[a,b,c]}:null;
+  }
+  function maintEstimate(){
+    var t=today(),s=addDays(t,-28),fd=foodDays(s,t),wts=bwClean().filter(function(x){return x.d>=s&&x.d<=t});
+    if(fd.length<14||wts.length<7||daysBetween(wts[0].d,wts[wts.length-1].d)<14)return {ready:false,logged:fd.length,need:14};
+    var F=foodLog(),kc=avg(fd.map(function(d){return +F[d].kcal})),sl=slopePerDay(wts.map(function(x){return {d:x.d,v:+x.w}}));
+    return {ready:true,tdee:Math.round((kc-sl*KPK)/10)*10,kcal:Math.round(kc),slope:Math.round(sl*7*100)/100,logged:fd.length};
+  }
+  function calPlan(){
+    var me=maintEstimate(),maint=me.ready?me.tdee:3550,cur=bwCurrent(),G=S.goalsA,to=G&&G.items.bw?+G.items.bw.to:100,date=G&&G.date||null;if(!cur||!date)return null;
+    var left=daysBetween(today(),date),kg=Math.round((cur-to)*10)/10;if(kg<=0)return {done:true,maint:maint,me:me};
+    var need=kg/(left/7),floor=2400,cap=0.75,rate=Math.min(need,cap),target=Math.round((maint-rate*KPK/7)/10)*10,maxRate=Math.min(cap,(maint-floor)*7/KPK),ok=need<=cap&&target>=floor;
+    if(target<floor)target=floor;
+    var real=ok?null:addDays(today(),Math.ceil(kg/Math.max(0.1,maxRate)*7));
+    return {maint:maint,me:me,kg:kg,left:left,need:Math.round(need*100)/100,rate:Math.round(Math.min(need,maxRate)*100)/100,target:target,prot:200,ok:ok,real:real,to:to,date:date};
+  }
+  function foodCard(){
+    var F=foodLog(),fd=U.fdate||today(),e=F[fd]||{},me=maintEstimate(),pl=calPlan(),tr=calTrigger(),last7=foodDays(addDays(today(),-6),today());
+    var h='<div class="note" style="margin:0">Type each day\'s totals from MyFitnessPal (Diary, then Nutrition), or import its CSV export below.</div>'+
+      '<div class="fields" style="grid-template-columns:1.2fr 1fr 1fr;margin-top:8px"><label class="f">Day<input type="date" id="fd-d" value="'+fd+'" data-fdate="1"></label><label class="f">Calories<input type="number" inputmode="numeric" id="fd-k" value="'+esc(e.kcal||'')+'"></label><label class="f">Protein g<input type="number" inputmode="numeric" id="fd-p" value="'+esc(e.p||'')+'"></label></div>'+
+      '<div style="margin-top:8px"><button class="btn w" type="button" data-act="fdsave">Save '+fmtD(fd,true)+'</button></div>';
+    if(last7.length)h+='<div class="note">Last 7 days: '+last7.map(function(d){return fmtD(d,true).replace(/ \d+ \w+$/,'')+' '+F[d].kcal+(F[d].p?'/'+F[d].p+'g':'')}).join(' · ')+'. Average '+Math.round(avg(last7.map(function(d){return +F[d].kcal})))+' kcal.</div>';
+    h+='<div class="note" style="color:var(--ink)">'+(me.ready?'<b>Your maintenance: about '+me.tdee.toLocaleString('en-AU')+' kcal</b>, from '+me.logged+' logged days: you ate '+me.kcal.toLocaleString('en-AU')+' a day while your weight changed '+(me.slope>0?'+':'')+me.slope+' kg a week.':'<b>Maintenance estimate: about 3,400–3,700 kcal</b> until the app has '+me.need+' logged days with weigh-ins to measure yours (now '+me.logged+').')+'</div>';
+    if(pl&&!pl.done)h+='<div class="nexttgt"><b>To reach '+pl.to+' kg by '+fmtD(pl.date)+':</b> '+pl.kg+' kg in '+pl.left+' days, '+pl.need+' kg a week. '+(me.ready?'Eat about <b>'+pl.target.toLocaleString('en-AU')+' kcal</b> a day':'Start at <b>2,700–2,900 kcal</b> on training days')+' with ~'+pl.prot+' g protein'+(me.ready?'':'; the app sets an exact target once it has measured your maintenance')+'.'+
+      (pl.ok?'':' That deadline needs more than the safe limits (0.75 kg a week, at least 2,400 kcal), so at a safe '+pl.rate+' kg a week you would reach it around <b>'+fmtD(pl.real)+'</b>.')+'</div>';
+    if(tr&&last7.length<4)h+='<div class="banner" style="border:1px solid var(--sig)"><b>Time to track calories.</b> Your weekly average changed '+tr.d1+' then '+tr.d2+' kg, less than the 0.25 kg drop a week you need. Log your daily totals for 2–3 weeks so the app can measure your real maintenance.</div>';
+    h+='<label class="btn w" style="display:block;text-align:center;margin-top:10px">Import MyFitnessPal CSV<input type="file" accept=".csv,text/csv" data-mfpcsv="1" hidden></label>'+(U.fmsg?'<div class="note">'+esc(U.fmsg)+'</div>':'');
+    return h;
+  }
+  function parseCSV(t){var rows=[],row=[],f='',q=false;for(var i=0;i<t.length;i++){var c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);rows.push(row);row=[];f=''}else f+=c}if(f||row.length){row.push(f);rows.push(row)}return rows}
+  function onMfpCsv(input){
+    var file=input.files&&input.files[0];if(!file)return;input.value='';var r=new FileReader();
+    r.onload=function(){var rows=parseCSV(String(r.result)),hd=(rows[0]||[]).map(function(x){return x.trim().toLowerCase()}),di=hd.findIndex(function(x){return x==='date'}),ci=hd.findIndex(function(x){return /^calories/.test(x)}),pi=hd.findIndex(function(x){return /^protein/.test(x)});
+      if(di<0||ci<0){U.fmsg='That file has no Date and Calories columns. Use the Nutrition CSV from MyFitnessPal\'s export.';V();return}
+      var sum={};rows.slice(1).forEach(function(rw){var d=(rw[di]||'').trim();if(!/^\d{4}-\d\d-\d\d$/.test(d)){var m=d.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);if(m)d=m[3]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[1]).slice(-2);else return}
+        var k=parseFloat(String(rw[ci]).replace(/,/g,'')),p=pi>=0?parseFloat(String(rw[pi]).replace(/,/g,'')):0;if(isNaN(k))return;sum[d]=sum[d]||{kcal:0,p:0};sum[d].kcal+=k;sum[d].p+=isNaN(p)?0:p});
+      S.food=S.food||{};var ds=Object.keys(sum);ds.forEach(function(d){S.food[d]={kcal:Math.round(sum[d].kcal),p:Math.round(sum[d].p),src:'mfp'}});
+      U.fmsg=ds.length?'Imported '+ds.length+' days ('+fmtD(ds.sort()[0],true)+' to '+fmtD(ds[ds.length-1],true)+').':'No daily totals found in that file.';save();V()};
+    r.readAsText(file);
+  }
+
+  // ---------- autoregulated deloads ----------
+  function dlRef(){if(S.lastDl)return S.lastDl;var t=Object.keys(S.logs).map(function(k){return S.logs[k].t0}).filter(Boolean).sort()[0];return t?ymdOf(t):today()}
+  function dlAreas(){
+    var t=today(),A3=[],urgent=[];
+    // lifting
+    var H=S.hist.filter(function(h){return h.d>=addDays(t,-21)&&!isNaN(parseInt(h.p,10))}).sort(function(a,b){return a.d<b.d?-1:1}),lw=[],lr=0,la=0;
+    var sur=H.map(function(h){return h.r-parseInt(h.p,10)});
+    H.slice(-2).forEach(function(h,i){if(h.r-parseInt(h.p,10)<0){lr++;lw.push('missed reps on '+Rules.NAMES[h.lift]+' ('+fmtD(h.d,true)+')')}});
+    if(sur.length>=3&&sur[sur.length-1]<sur[sur.length-2]&&sur[sur.length-2]<sur[sur.length-3]){lr++;lw.push('last-set reps to spare dropped two sessions running ('+sur.slice(-3).join(' → ')+')')}
+    ['squat','bench','dead','press'].forEach(function(k){var e=S.hist.filter(function(h){return h.lift===k&&h.e}).slice(-3);if(e.length===3&&S.cycle>1){if(e[2].e<e[0].e){lr++;lw.push(Rules.NAMES[k]+' estimated max falling')}else if(e[2].e<=e[0].e+0.5){la++;lw.push(Rules.NAMES[k]+' estimated max flat')}}});
+    A3.push({k:'lift',n:'Lifting',lv:lr?'red':la?'amber':'green',why:lw});
+    // WHOOP
+    var W=S.wh||[],w7=W.filter(function(x){return x.d>addDays(t,-7)}),w28=W.filter(function(x){return x.d<=addDays(t,-7)&&x.d>addDays(t,-35)}),ww=[];
+    var rec=avg(w7.map(function(x){return x.rec})),hv=avg(w7.map(function(x){return x.hrv})),hv28=avg(w28.map(function(x){return x.hrv})),rh=avg(w7.map(function(x){return x.rhr})),rh28=avg(w28.map(function(x){return x.rhr})),sl=avg(w7.map(function(x){return x.sleepH})),c2=0;
+    if(hv!=null&&hv28&&hv<=hv28*0.9){c2++;ww.push('HRV '+Math.round(hv)+' vs '+Math.round(hv28)+' usual')}
+    if(rh!=null&&rh28&&rh>=rh28+3){c2++;ww.push('resting HR '+Math.round(rh)+' vs '+Math.round(rh28)+' usual')}
+    if(sl!=null&&sl<6.5){c2++;ww.push('sleep '+Math.round(sl*10)/10+' h a night')}
+    if(rec!=null&&rec<45)ww.unshift('7-day recovery '+Math.round(rec)+'%');
+    A3.push({k:'whoop',n:'WHOOP',lv:(rec!=null&&rec<45)||c2>=2?'red':c2?'amber':w7.length?'green':'none',why:ww});
+    // load
+    var lrt=loadRatio();A3.push({k:'load',n:'Load',lv:!lrt?'none':lrt.ratio>1.4?'red':lrt.ratio>1.25?'amber':'green',why:lrt&&lrt.ratio>1.25?['7-day strain '+lrt.ratio+'× your usual week']:[]});
+    // what you report
+    var L=doneLogs().filter(function(x){return logDate(x.l)>addDays(t,-7)}),hard=0,low=0,beat=0,notes=0,rw=[];
+    L.forEach(function(x){var f=x.l.fb||{};if(f.feel>=4)hard++;if(f.energy===1)low++;if(f.body===3)beat++;if(/fatigu|tired|exhaust|drain|stress|burn(t|ed) ?out|wrecked|beat up|no energy|flat/i.test(x.l.note||''))notes++});
+    var pf=S.pain.filter(function(p){return p.d>addDays(t,-7)}).length;
+    if(hard)rw.push(hard+' session'+(hard>1?'s':'')+' rated hard');if(low)rw.push('low energy '+low+'×');if(beat)rw.push('felt beat up '+beat+'×');if(notes)rw.push(notes+' note'+(notes>1?'s':'')+' mention fatigue or stress');if(pf)rw.push(pf+' pain flag'+(pf>1?'s':''));
+    A3.push({k:'rep',n:'Your reports',lv:hard>=2||low>=2||beat>=2||notes>=2||pf>=3||(beat&&(hard||low))?'red':rw.length?'amber':'green',why:rw});
+    // life stress
+    var ST=S.stress||{},hi=0,sick=0;for(var i=0;i<5;i++){var v=ST[addDays(t,-i)];if(v===3)hi++;if(v===4&&i<3)sick++}
+    A3.push({k:'life',n:'Life stress',lv:hi>=2?'red':hi?'amber':'green',why:hi?['high stress '+hi+' of the last 5 days']:[]});
+    if(sick)urgent.push('you marked yourself unwell');
+    S.pain.forEach(function(p){if(p.d>=addDays(t,-3)&&+p.v>=4)urgent.push('pain '+p.v+'/10 ('+p.part+')')});
+    return {areas:A3,urgent:urgent.filter(function(v,i,a){return a.indexOf(v)===i})};
+  }
+  function dlStatus(){
+    var a=dlAreas(),reds=a.areas.filter(function(x){return x.lv==='red'}),since=daysBetween(dlRef(),today()),snz=S.dlSnooze&&S.dlSnooze>=today();
+    var kind=a.urgent.length?'urgent':reds.length>=2&&since>=21?'red':since>=56?'cap':null;
+    return {areas:a.areas,reds:reds,urgent:a.urgent,since:since,kind:kind,propose:!!kind&&!snz&&S.week!==3&&!S.dlNext&&S.dlMode!=='classic',planned:!!S.dlNext,inDl:S.week===3};
+  }
+  function dlWhy(st){var r=[];if(st.urgent.length)r.push(st.urgent.join(', '));st.reds.forEach(function(x){r.push(x.n.toLowerCase()+': '+x.why.join(', '))});if(st.kind==='cap')r.push(Math.floor(st.since/7)+' weeks since your last deload, so tendons and joints are due a lighter week');return r}
+  function dlCard(){
+    if(S.dlMode==='classic')return '';var st=dlStatus(),col={red:'var(--sig)',amber:'var(--knee)',green:'var(--ok)',none:'var(--dim)'};
+    var h='<div class="card" style="margin-top:12px'+(st.propose?';border-color:var(--sig)':'')+'"><div class="row"><b>Deload watch</b><span class="note" style="margin:0">'+Math.floor(st.since/7)+' wk '+(st.since%7)+' d since last</span></div><div class="chips" style="margin-top:6px">'+
+      st.areas.map(function(x){return '<span class="chip" style="border-color:'+col[x.lv]+';color:'+col[x.lv]+'" title="'+esc(x.why.join(', '))+'">'+x.n+'</span>'}).join('')+'</div>';
+    var notes=st.areas.filter(function(x){return x.why.length}).map(function(x){return '<b>'+x.n+':</b> '+esc(x.why.join(', '))});
+    if(notes.length)h+='<div class="note">'+notes.join('<br>')+'</div>';
+    if(st.inDl)h+='<div class="note" style="color:var(--ink)">This is a deload week: lighter loads, no extra reps. '+(S.resume!=null?'Afterwards you go back to week '+(S.resume+1)+'.':'')+'</div>';
+    else if(st.planned)h+='<div class="note" style="color:var(--ink)">Deload booked: it starts when you finish this week. <button type="button" class="linkb" data-act="dlcancel">Cancel</button></div>';
+    else if(st.propose)h+='<div class="note" style="color:var(--ink)"><b>A deload week is suggested.</b> '+esc(dlWhy(st).join('; '))+'.</div><div class="row" style="gap:8px;margin-top:8px"><button class="btn s" type="button" data-act="dlaccept">'+(st.kind==='urgent'?'Deload from now':'Deload next week')+'</button><button class="btn s" type="button" data-act="dlsnooze">Not now</button></div>';
+    else h+='<div class="note">'+(st.reds.length?st.reds.length+' area red. A deload is suggested when two or more stay red, or straight away for illness or pain of 4+.':'No deload needed. If week 3 ends with everything green, you skip it and start the next cycle.')+'</div>';
+    return h+'</div>';
+  }
+  function stressCard(){var v=(S.stress||{})[today()]||0,L=['Low','Normal','High','Unwell'];
+    return '<div class="card" style="margin-top:12px"><div class="note" style="margin:0;color:var(--ink)"><b>Work and life stress today</b> ('+fmtD(today(),true)+')</div><div class="pv fb" style="grid-template-columns:repeat(4,1fr)">'+L.map(function(x,i){return '<button type="button" data-act="stress" data-v="'+(i+1)+'" aria-pressed="'+(v===i+1)+'">'+x+'</button>'}).join('')+'</div></div>'}
+  function weekEndCta(){
+    // what the button at the end of a week offers
+    if(S.week===3)return S.resume!=null?'<button class="cta" type="button" data-act="dlresume">Back to week '+(S.resume+1)+'</button>':'<button class="cta" type="button" data-act="plan">Plan cycle '+(S.cycle+1)+'</button>';
+    if(S.week<2)return '<button class="cta" type="button" data-act="nextweek">'+(S.dlNext?'Start your deload week':'Start week '+(S.week+2))+'</button>';
+    if(S.dlMode==='classic'||S.dlNext)return '<button class="cta" type="button" data-act="nextweek">Start week 4 (deload)</button>';
+    if(S.dlDone===S.cycle)return '<button class="cta" type="button" data-act="plan">Plan cycle '+(S.cycle+1)+'</button><div class="note">You deloaded earlier this cycle, so straight on to the next.</div>';
+    var st=dlStatus(),need=st.urgent.length||st.reds.length>=2||st.since>=56;
+    return need?'<div class="note" style="color:var(--ink)"><b>A deload week is recommended:</b> '+esc(dlWhy(st).join('; ')||'')+'.</div><button class="cta" type="button" data-act="nextweek">Take the deload week</button><div style="margin-top:8px"><button class="btn w" type="button" data-act="plan">Skip it and plan cycle '+(S.cycle+1)+'</button></div>'
+      :'<div class="note" style="color:var(--ink)"><b>Everything is green, so skip the deload.</b> Start the next cycle with the normal training-max increase.</div><button class="cta" type="button" data-act="plan">Plan cycle '+(S.cycle+1)+'</button><div style="margin-top:8px"><button class="btn w" type="button" data-act="nextweek">Take a deload week anyway</button></div>';
+  }
+
+  // ---------- progress photos ----------
+  var POSES=[['front','Front'],['side','Side'],['back','Back']],PH={draft:{},busy:false,msg:'',show:{}};
+  function photosCard(){
+    var h='<div class="note" style="margin:0">Every 2–4 weeks: same place, same light, morning before eating, same clothes. Relaxed, arms slightly out; side photo facing left. Photos are kept only on this phone and in your private GitHub backup.</div>';
+    h+='<div class="fields" style="grid-template-columns:1fr 1fr 1fr;margin-top:8px">'+POSES.map(function(p){var on=PH.draft[p[0]];return '<label class="btn" style="display:block;text-align:center;padding:10px 4px">'+(on?'✓ ':'')+p[1]+'<input type="file" accept="image/*" data-pphoto="'+p[0]+'" hidden></label>'}).join('')+'</div>';
+    var have=POSES.filter(function(p){return PH.draft[p[0]]}).length;
+    if(have)h+='<div class="row" style="gap:6px;margin-top:8px">'+POSES.filter(function(p){return PH.draft[p[0]]}).map(function(p){return '<img alt="'+p[1]+'" src="data:image/jpeg;base64,'+PH.draft[p[0]]+'" style="width:30%;border-radius:8px">'}).join('')+'</div>';
+    h+='<div style="margin-top:8px"><button class="cta" type="button" data-act="phsave"'+(have&&!PH.busy&&ghReady()?'':' disabled')+'>'+(PH.busy?'Saving and reviewing…':'Save and get feedback')+'</button></div>'+(ghReady()?'':'<div class="note">Set up GitHub backup in Settings first: photos are stored there privately.</div>')+(PH.msg?'<div class="note" aria-live="polite">'+esc(PH.msg)+'</div>':'');
+    (S.photos||[]).slice().reverse().forEach(function(p){var f=p.fb||{};
+      h+='<div class="card" style="margin-top:10px"><div class="row"><b>'+fmtD(p.d)+'</b><span class="note" style="margin:0">'+(p.bw?p.bw+' kg (7-day average)':'')+'</span></div>'+
+        (f.summary?'<p style="margin:6px 0 0">'+esc(f.summary)+'</p>':'')+['muscle','fat','posture','changes','focus'].filter(function(k){return f[k]}).map(function(k){return '<div class="note" style="color:var(--ink)"><b>'+{muscle:'Muscle',fat:'Fat loss',posture:'Posture',changes:'Since last time',focus:'Focus next'}[k]+':</b> '+esc(f[k])+'</div>'}).join('')+
+        '<div style="margin-top:6px"><button type="button" class="linkb" data-act="phshow" data-id="'+p.id+'">'+(PH.show[p.id]?'Hide photos':'Show photos')+'</button></div>'+
+        (PH.show[p.id]&&PH.show[p.id]!=='loading'?'<div class="row" style="gap:6px;margin-top:6px">'+PH.show[p.id].map(function(b){return '<img alt="" src="data:image/jpeg;base64,'+b+'" style="width:30%;border-radius:8px">'}).join('')+'</div>':PH.show[p.id]==='loading'?'<div class="note">Loading…</div>':'')+'</div>'});
+    return h;
+  }
+  function ghImg(path){return ghReq('GET',null,path).then(function(j){return j&&j.content?j.content.replace(/\s/g,''):null},function(){return null})}
+  function onPPhoto(input){var pose=input.dataset.pphoto,file=input.files&&input.files[0];if(!file)return;input.value='';shrink(file,1100).then(function(b){PH.draft[pose]=b;V()},function(){PH.msg='Could not open that photo.';V()})}
+  function phSave(){
+    if(PH.busy)return;var poses=POSES.map(function(p){return p[0]}).filter(function(k){return PH.draft[k]});if(!poses.length)return;
+    PH.busy=true;PH.msg='Saving your photos privately…';V();
+    var id='p'+Date.now().toString(36),d=today(),files={},prev=(S.photos||[]).slice(-1)[0],first=(S.photos||[])[0];
+    Promise.all(poses.map(function(k){var path='photos/'+d+'-'+k+'-'+id+'.jpg';files[k]=path;return ghReq('GET',null,path).then(function(c){return ghReq('PUT',{message:'Progress photo '+d,content:PH.draft[k],sha:c&&c.sha||undefined},path)})}))
+    .then(function(){PH.msg='Saved. Claude is reviewing them (about a minute)…';V();
+      var older=[];if(first&&first.files)older.push(['first',first]);if(prev&&prev.files&&(!first||prev.id!==first.id))older.push(['previous',prev]);
+      return Promise.all(older.map(function(o){return Promise.all(['front','side'].filter(function(k){return o[1].files[k]}).map(function(k){return ghImg(o[1].files[k]).then(function(b){return b?{b64:b,label:o[0]+' set, '+fmtD(o[1].d)+', '+k}:null})}))})).then(function(r){return [].concat.apply([],r).filter(Boolean)});
+    }).then(function(old){
+      var imgs=poses.map(function(k){return {b64:PH.draft[k],label:'today '+fmtD(d)+', '+k}}).concat(old);
+      var M=(S.meas||[]).slice(-3),ctx=['Athlete: 195 cm man, lifting 5 days a week and doing jiu-jitsu most days, losing fat toward '+(S.goalsA&&S.goalsA.items.bw?S.goalsA.items.bw.to:100)+' kg while trying to grow arms, chest and shoulders.',
+        'Bodyweight 7-day average now '+bwCurrent()+' kg'+(prev&&prev.bw?', '+prev.bw+' kg at the previous photos ('+fmtD(prev.d)+')':'')+(first&&first.bw&&first!==prev?', '+first.bw+' kg at the first photos ('+fmtD(first.d)+')':'')+'.',
+        M.length?'Tape measurements: '+M.map(function(m){return fmtD(m.d,true)+' arm '+(m.arm||'-')+', chest '+(m.chest||'-')+', shoulders '+(m.sh||'-')+', waist '+(m.waist||'-')+' cm'}).join('; ')+'.':'No tape measurements yet.'].join(' ');
+      return srv('/photos/review',{images:imgs,context:ctx});
+    }).then(function(j){
+      S.photos=S.photos||[];S.photos.push({id:id,d:d,files:files,bw:bwCurrent(),fb:j||{},t:Date.now()});PH.draft={};PH.msg='';save();
+    },function(e){S.photos=S.photos||[];if(Object.keys(files).length&&!(S.photos.some(function(p){return p.id===id})))S.photos.push({id:id,d:d,files:files,bw:bwCurrent(),fb:{},t:Date.now()});PH.draft={};PH.msg='Photos saved, but the review failed: '+(e&&e.msg?e.msg:srvErr(e,'Claude'))+'. Ask again later from a report.';save()})
+    .then(function(){PH.busy=false;V()});
+  }
+  function phShow(id){var p=(S.photos||[]).filter(function(x){return x.id===id})[0];if(!p)return;if(PH.show[id]){delete PH.show[id];V();return}PH.show[id]='loading';V();
+    Promise.all(POSES.map(function(k){return p.files[k[0]]?ghImg(p.files[k[0]]):Promise.resolve(null)})).then(function(r){PH.show[id]=r.filter(Boolean);V()})}
+
+  // ---------- private notes for reports (profile.md in your private backup repo) ----------
+  var PROFILE='';
+  function loadProfile(){if(!ghReady())return;ghReq('GET',null,'profile.md').then(function(j){if(j&&j.content)PROFILE=b64d(j.content).slice(0,6000)},function(){})}
+
+  // ---------- lines for report prompts ----------
+  function v6Lines(){
+    var L=[nowLine()],A2=aprilStatus();
+    if(A2)L.push('APRIL GOALS ('+fmtD(A2.date)+', '+A2.left+' days / '+A2.weeks+' weeks left; started '+fmtD(A2.start)+'): '+A2.rows.map(function(r){return r.cur==null?r.n+' target '+r.to+' kg (no data yet)':r.n+' now '+r.cur+' kg, target '+r.to+', expected by now on a straight line '+r.exp+', needed '+r.need+' kg/week, recent rate '+(r.rate!=null?r.rate+' kg/week':'unknown')+', status '+r.status.toUpperCase()+(r.proj!=null?', projected '+r.proj+' by the date':'')}).join('; ')+'. Long-term bodyweight goal 100 kg.');
+    L.push('Weekly average bodyweight by calendar week (unusual days left out): '+bwWeeks(6).filter(function(w){return w.n||w.flagged}).map(function(w){return rangeLbl(w.mo,w.su)+(w.current?' (so far)':'')+': '+(w.avg!=null?w.avg+' kg':'no clean weigh-ins')+(w.ch!=null?' ('+(w.ch>0?'+':'')+w.ch+')':'')+(w.flagged?', '+w.flagged+' unusual day(s)':'')}).join('; ')+'. Unusual days: '+(Object.keys(S.bwFlag||{}).sort().slice(-8).map(function(d){var e=(S.bw||[]).filter(function(x){return x.d===d})[0];return fmtD(d)+' '+bwFlag(d)+(e?' '+e.w+' kg':'')}).join(', ')||'none')+'. Use weekly averages, not single days.');
+    var me=maintEstimate(),pl=calPlan(),tr=calTrigger(),F=foodLog(),fd=foodDays(addDays(today(),-13),today());
+    L.push('Nutrition: '+(fd.length?'logged intake last 14 days: '+fd.map(function(d){return fmtD(d,true)+' '+F[d].kcal+' kcal'+(F[d].p?' '+F[d].p+' g protein':'')}).join(', ')+'. ':'not logging calories yet. ')+(me.ready?'Measured maintenance ~'+me.tdee+' kcal ('+me.logged+' days). ':'Estimated maintenance 3,400-3,700 kcal (not yet measured). ')+(pl&&!pl.done?'To reach '+pl.to+' kg by '+fmtD(pl.date)+': '+pl.kg+' kg to lose, '+pl.need+' kg/week needed, daily target '+(me.ready?'~'+pl.target:'2,700-2,900 on training days until maintenance is measured (computed from the estimate: ~'+pl.target+')')+' kcal and ~200 g protein'+(pl.ok?'.':'; this exceeds the safe limits (max 0.75 kg/week, min 2,400 kcal), realistic date '+fmtD(pl.real)+'.'):'')+(tr?' CALORIE TRACKING TRIGGER: weekly average changed '+tr.d1+' and '+tr.d2+' kg in the last two weeks; tell the athlete to start logging calories.':''));
+    var st=dlStatus();L.push('Deload status ('+(S.dlMode==='classic'?'fixed every 4th week':'autoregulated')+'): '+Math.floor(st.since/7)+' weeks '+(st.since%7)+' days since the last deload; areas: '+st.areas.map(function(x){return x.n+' '+x.lv+(x.why.length?' ('+x.why.join(', ')+')':'')}).join('; ')+(st.urgent.length?'; URGENT: '+st.urgent.join(', '):'')+'. '+(st.inDl?'This is a deload week.':st.planned?'A deload is booked for next week.':st.kind?'A deload is suggested.':'No deload needed.'));
+    var ST=S.stress||{},sd=Object.keys(ST).filter(function(d){return d>addDays(today(),-14)}).sort();if(sd.length)L.push('Work/life stress check-ins: '+sd.map(function(d){return fmtD(d,true)+' '+['','low','normal','high','unwell'][ST[d]]}).join(', ')+'.');
+    var ph=(S.photos||[]).slice(-1)[0];if(ph&&ph.fb&&ph.fb.summary)L.push('Latest progress photo feedback ('+fmtD(ph.d)+'): '+ph.fb.summary+(ph.fb.changes?' Changes: '+ph.fb.changes:''));
+    if(PROFILE)L.push('The athlete\'s own notes (profile.md, private): '+PROFILE.replace(/\s+/g,' '));
+    return L;
+  }
+
   function analyse(){var R=analyse0();try{A=R;R.findings=R.findings.concat(fbFindings())}catch(e){}return R}
   function analyse0(){return Rules.review({unit:S.unit,tm:S.tm,hist:S.hist,cycle:S.cycle,bw:S.bw,h:+S.h||0,pu:S.pu,pain:S.pain,sessions:sessions(),loadHist:S.loadHist,dismissed:S.dismiss,step:inc()})}
   function addonFor(id){return A&&A.addons[id]||null}
@@ -2246,6 +2488,7 @@ var INFO={
     });
     return {tot:tot,done:done};
   }
+  function dayNo(id){for(var i=0;i<DAYS.length;i++)if(DAYS[i].id===id)return 'Day '+(i+1);return id}
   function dayState(d){var lg=getLog(d.id);return lg.skipped?'skip':lg.done?'done':'open'}
   function paintWh(){try{if(U.view==='today')V()}catch(e){}}
   function whoopCard(){
@@ -2263,13 +2506,15 @@ var INFO={
     var ph=Prog.phase(S.cycle);
     var h='<div class="top"><div><h1>Cycle '+S.cycle+'</h1><p class="sub">'+WN[S.week]+'</p></div><span class="pill">kg · '+inc()+' kg steps</span></div>';
     h+='<div class="pips" aria-label="Week '+(S.week+1)+' of 4">';for(var i=0;i<4;i++)h+='<i class="'+(i<S.week?'d':i===S.week?'n':'')+'"></i>';h+='</div>';
-    h+=whoopCard()+readyCard();
+    h+='<p class="sub" style="margin-top:-6px">'+fmtD(today())+'</p>';
+    h+=whoopCard()+readyCard()+stressCard()+dlCard();
+    (function(){var tr=calTrigger();if(tr&&foodDays(addDays(today(),-6),today()).length<4)h+='<div class="banner" style="border:1px solid var(--sig)"><b>Time to start tracking calories.</b> Your weekly average weight fell less than 0.25 kg in each of the last two weeks. <button type="button" class="btn s" data-act="tab" data-v="review" style="margin-top:8px">Log food</button></div>'})();
     var tip=S.cycle===1?'<b>Calibration month.</b> After each main lift, your training max moves toward what your sets show: up by at most 10%, or down if you miss reps. Stop last sets 1–2 reps before failure.':ph==='build'?'<b>Build.</b> Add load to split squats, floor presses and hip thrusts. Sprints go to 7 rounds.':'<b>Push.</b> Push the intensity on the main lifts. Sprints go to 8 rounds.';
-    h+='<div class="banner">'+tip+(S.week===3?' This is the deload week: no extra reps on the last set.':'')+'</div>';
+    h+='<div class="banner">'+tip+(S.week===3?' This is a deload week: light loads, no extra reps on the last set.':'')+'</div>';
     if(S.cycle>1)Object.keys(A.ahead).forEach(function(k){var a=A.ahead[k];
       h+='<div class="banner" style="border:1px solid var(--sig)"><b>'+Rules.NAMES[k]+' is ahead of schedule.</b> Suggested training max '+a.suggest+' kg (now '+fmt(S.tm[k])+'). <button type="button" class="btn s" data-act="tab" data-v="review" style="margin-top:8px">See review</button></div>'});
     var adds=Object.keys(A.addons);
-    if(adds.length)h+='<div class="banner">Your review added '+adds.map(function(d){return '<b>'+esc(EX[A.addons[d]].n)+'</b> on '+dayById(d).dow}).join(' and ')+'.</div>';
+    if(adds.length)h+='<div class="banner">Your review added '+adds.map(function(d){return '<b>'+esc(EX[A.addons[d]].n)+'</b> on '+dayNo(d)}).join(' and ')+'.</div>';
     var sw=Object.keys(S.subs).filter(function(k){return EX[S.subs[k]]});
     if(sw.length)h+='<div class="banner">Swapped for pain: '+sw.map(function(k){return esc(k.indexOf('main-')===0?Rules.NAMES[k.slice(5)]:EX[k]?EX[k].n:k)+' → <b>'+esc(EX[S.subs[k]].n)+'</b>'}).join('; ')+'.</div>';
     if(S.reviewDue)h+='<div class="banner">A week is done. <button type="button" class="btn s" data-act="tab" data-v="review">Open your review</button></div>';
@@ -2279,17 +2524,17 @@ var INFO={
     DAYS.forEach(function(d){
       var st=dayState(d),s=dayStats(d),main=d.lift?sets(d.lift)[2]:null;
       var ln=d.lift?(mainSub(d.lift)?EX[mainSub(d.lift)].n:'Top set '+fmt(main.weight)+' kg × '+main.reps+(main.amrap&&!S.heavy?'+':'')):(Prog.condMode(S.week)==='intervals'?'4 × 4 min intervals':'Zone 2 bike or rower');
-      var stat=st==='done'?'Done':st==='skip'?'Skipped':(s.done?Math.round(s.done/s.tot*100)+'%':'≈'+dayMin(d)+' min');
-      h+='<button type="button" class="card day '+st+(d.id===next?' next':'')+'" data-act="open" data-d="'+d.id+'"><span class="dw">'+d.dow+'</span><b>'+d.title+'</b><span class="st">'+stat+'</span><span></span><span class="t">'+esc(ln)+' · ≈'+dayMin(d)+' min</span><span></span></button>';
+      var lgd=getLog(d.id),stat=st==='done'?'Done '+fmtD(logDate(lgd)||today(),true):st==='skip'?'Skipped':(s.done?Math.round(s.done/s.tot*100)+'%':'≈'+dayMin(d)+' min');
+      h+='<button type="button" class="card day '+st+(d.id===next?' next':'')+'" data-act="open" data-d="'+d.id+'"><span class="dw">'+dayNo(d.id).replace('Day ','D')+'</span><b>'+d.title+'</b><span class="st">'+stat+'</span><span></span><span class="t">'+esc(ln)+' · ≈'+dayMin(d)+' min</span><span></span></button>';
     });
     h+='</div><div style="margin-top:10px"><button class="btn w" type="button" data-act="xadd" data-d="'+today()+'">Add an extra workout (run, cardio, jiu-jitsu…)</button></div><div style="margin-top:12px"><button type="button" class="switch" data-act="heavy" aria-pressed="'+S.heavy+'"><span><b>Heavy mat week</b><br><span class="note" style="margin:0">Cuts one set from each extra lift and one sprint round. Last sets stay at the prescribed reps.</span></span><span class="tg"></span></button></div>';
-    if(all)h+='<div style="margin-top:14px">'+(S.week<3?'<button class="cta" type="button" data-act="nextweek">Start week '+(S.week+2)+'</button>':'<button class="cta" type="button" data-act="plan">Plan cycle '+(S.cycle+1)+'</button>')+'</div>';
+    if(all)h+='<div style="margin-top:14px">'+weekEndCta()+'</div>';
     return h;
   }
 
   function vSession(){
     var d=dayById(U.day),lg=getLog(d.id),mins=dayMin(d);
-    var h='<button class="btn" type="button" data-act="back" style="margin-bottom:12px">← Back</button><div class="top"><div><h1>'+d.title+'</h1><p class="sub">'+d.dow+' · '+WN[S.week]+'</p></div></div>';
+    var h='<button class="btn" type="button" data-act="back" style="margin-bottom:12px">← Back</button><div class="top"><div><h1>'+d.title+'</h1><p class="sub">'+dayNo(d.id)+' · '+WN[S.week]+' · '+fmtD(lg.t0?logDate(lg):today())+'</p></div></div>';
     if(lg.done){
       var wsum=whoop(d,lg);
       h+='<div class="card" style="margin-top:14px;border-color:var(--ok)"><div class="row"><b style="font:700 22px var(--display);text-transform:uppercase">Session summary</b><span class="pill">'+(lg.mins?lg.mins+' min':'done')+'</span></div>';
@@ -2432,7 +2677,7 @@ var INFO={
     if(S.remote&&!S.reports.some(function(x){return x.kind==='weekly'})){addReport(normReport({date:S.remote.date,text:S.remote.text,changes:S.remote.notes,tm:S.remote.tm,subs:S.remote.subs},'weekly'));ch=true}
     if(S.claude&&S.claude.text&&!S.reports.some(function(x){return x.kind==='instant'})){var rp=normReport({text:S.claude.text,date:ymdOf(S.claude.t||Date.now())},'instant');rp.t=S.claude.t||rp.t;S.reports.push(rp);ch=true}
     if(ch){save();V()}}
-  function periodRange(per){var t=today();return per==='today'?{from:t,to:t,label:'Today ('+t+')'}:per==='month'?{from:t.slice(0,8)+'01',to:t,label:'This month ('+t.slice(0,8)+'01 to '+t+')'}:{from:mondayOf(t),to:t,label:'This week (Monday '+mondayOf(t)+' to '+t+')'}}
+  function periodRange(per){var t=today();return per==='today'?{from:t,to:t,label:'Today, '+fmtD(t)}:per==='month'?{from:t.slice(0,8)+'01',to:t,label:'This month, '+rangeLbl(t.slice(0,8)+'01',t)}:{from:mondayOf(t),to:t,label:'This week, '+rangeLbl(mondayOf(t),t)}}
   function strip(h){return String(h||'').replace(/<[^>]+>/g,'')}
   function periodData(from,to){
     var L=[],inR=function(d){return d&&d>=from&&d<=to};
@@ -2481,15 +2726,15 @@ var INFO={
     var cd=Object.keys(S.cardio).map(function(k){var c=S.cardio[k];return c.d+' '+c.mode+(c.machine?' '+c.machine:'')+(c.min?' '+c.min+'min':'')+(c.dist?' '+c.dist+'km':'')+(c.w?' avg '+c.w+'W':'')+(c.lvl?' level '+c.lvl:'')+(c.speed?' '+c.speed+'km/h':'')+(c.incline?' incline '+c.incline+'%':'')+(c.hr?' avgHR '+c.hr:'')+(c.mhr?' maxHR '+c.mhr:'')}).slice(-12);
     var mx=S.whoop&&S.whoop.maxhr||190,pr=periodRange(per),prev=(S.reports||[]).slice().sort(function(a,b){return b.t-a.t})[0];
     var r5=readiness(),sc=scorecards(),lr=loadRatio(),sp=sleepPerf(),pt=painTimeline(),gl=GOALS.map(function(G){var s=goalStatus(G.k);return s&&s.cur!=null?G.n+' '+s.cur+' toward '+s.to+(G.u?' '+G.u:'')+' ('+s.pct+'%'+(s.rate!=null?', '+s.rate+' a week':'')+(s.eta?', projected '+s.eta:', not moving toward it')+')':null}).filter(Boolean);
-    var secs=per==='today'?'"Summary", "Sleep and recovery", "Readiness", "Today\'s training", "Body, weight and health", "Next 24 hours"':'"Summary", "Readiness", "Follow-up", "Strength", "Muscle growth", "Balance and weak points", "Conditioning", "Recovery and load", "Health and bloodwork", "Joints and pain", "Goals", "Next week"';
-    var extra=['REPORT PERIOD: '+pr.label+'. Report on what happened in this period only; use earlier data purely for comparison. '+(per==='today'?'Focus on last night\'s sleep, today\'s recovery and any exercise today. If there was no training today, say so and cover readiness for the next session.':''),
+    var secs=per==='today'?'"Summary", "Sleep and recovery", "Readiness", "Today\'s training", "Body, weight and health", "Next 24 hours"':'"Summary", "April progress", "Readiness", "Follow-up", "Strength", "Muscle growth", "Balance and weak points", "Conditioning", "Recovery and load", "Health and bloodwork", "Joints and pain", "Goals", "Next week"';
+    var extra=([]).concat(['In "April progress" (week and month reports): the weekly average weight and each lift\'s estimated max against its April target, days left, and ahead / on track / behind. If behind, give specific advice: for weight (calories, weekends, steps, tracking), for a stalled lift (technique, volume, recovery, deload). Refer to days by weekday and date, e.g. Tue 1 Dec.']).concat(['REPORT PERIOD: '+pr.label+'. Report on what happened in this period only; use earlier data purely for comparison. '+(per==='today'?'Focus on last night\'s sleep, today\'s recovery and any exercise today. If there was no training today, say so and cover readiness for the next session.':''),
       'Data for this period:'].concat(periodData(pr.from,pr.to)).concat([
       'Readiness today: '+(r5?r5.score+'/100 ('+r5.label+'; '+r5.parts.map(function(x){return x.n+' '+Math.round(x.v)}).join(', ')+')':'no WHOOP recovery yet')+'.',
       'Scorecard (now / change vs 1 week / vs 4 weeks / vs the starting point on '+baseDate()+'): '+sc.map(function(r){var c=function(i){return r.v[i]!=null?' / '+(Math.round((r.v[0]-r.v[i])*100)/100):' / -'};return r.n+' '+r.v[0]+c(1)+c(2)+c(3)}).join('; ')+'. In Strength, compare each lift with this starting point as well as with recent weeks.',
       'Load: '+(lr?'7-day strain '+lr.acute+' vs usual week '+lr.chronic+' (ratio '+lr.ratio+')':'not enough WHOOP strain data')+'. Sleep vs performance: '+(sp.ok?'last-set rep surplus '+sp.g+' on good days vs '+sp.b+' on poor days':'not enough data yet')+'.',
       'Pain by body part, weekly averages over 6 weeks: '+(pt.map(function(x){return x.part+' '+x.weeks.map(function(v){return v==null?'-':v}).join(',')+' ('+x.trend+')'}).join('; ')||'none')+'.',
       'Goals: '+(gl.join('; ')||'none set')+'. The athlete wants to bring bodyweight down toward 100 kg while getting stronger and growing arms, chest and shoulders.',
-      prev?'Previous report ('+prev.date+', "'+prev.title+'"): suggested changes: '+(prev.changes.join(' | ')||'none')+'. Applied in the app: '+(Object.keys(prev.applied||{}).join(', ')||'none')+'. In "Follow-up", say whether each was followed and whether the data shows it worked.':'There is no previous report; in "Follow-up", say so briefly.']);
+      prev?'Previous report ('+prev.date+', "'+prev.title+'"): suggested changes: '+(prev.changes.join(' | ')||'none')+'. Applied in the app: '+(Object.keys(prev.applied||{}).join(', ')||'none')+'. In "Follow-up", say whether each was followed and whether the data shows it worked.':'There is no previous report; in "Follow-up", say so briefly.']));
     return ['You are an experienced strength and conditioning coach writing an in-depth training report for one athlete. Be specific to the numbers given, direct, and practical.']
       .concat(base).concat(extra).concat([
       'Cardio detail (most recent last): '+(cd.join('; ')||'none')+'. Max heart rate: '+mx+' bpm. Zone 2 target 130-145 bpm. Intervals target 85-95% of max heart rate in the hard minutes.',
@@ -2577,7 +2822,9 @@ var INFO={
       '<label class="f">Weight (kg)<input type="number" inputmode="decimal" id="bwin" value="'+esc(bwNow())+'"></label>'+
       '<label class="f">Pull-ups<input type="number" inputmode="numeric" data-pu="1" value="'+esc(S.pu)+'" placeholder="best"></label></div>'+
       '<div style="margin-top:10px"><button class="btn w" type="button" data-act="bwlog">Log today’s bodyweight</button></div><div class="note">'+(U.bwmsg?esc(U.bwmsg)+' ':'')+(tb?'Today: <b>'+tb.w+' kg</b> from '+(tb.src==='manual'?'you':tb.src==='whoop'?'WHOOP':tb.src==='withings'?'your Withings scale':'you')+'. ':'')+trend+(whCfg().refresh?' · Bodyweight also syncs from WHOOP; the newest reading of the day wins.':'')+'</div>'+(S.whBodySeen?'<div class="note">WHOOP last sent <b>'+S.whBodySeen.w+' kg</b> at '+new Date(S.whBodySeen.t).toLocaleString('en-AU',{weekday:'short',hour:'numeric',minute:'2-digit'})+'. This is the weight in your WHOOP profile; if WHOOP shows a newer scale reading elsewhere, it is not shared with other apps, so log it here or connect Withings in Settings. <button type="button" class="linkb" data-act="whsyncnow">Check WHOOP now</button></div>':'')+
-      (S.bw.length>=2?line(S.bw.slice(-20).map(function(x){return +x.w}),null,'kg','Bodyweight over time'):'')+'</div>';
+      (S.bw.length>=2?line(S.bw.slice(-20).map(function(x){return +x.w}),null,'kg','Bodyweight over time'):'')+bwWeeksCard()+'</div>';
+    h+='<h2>Food</h2><div class="card">'+foodCard()+'</div>';
+    h+='<h2>Progress photos</h2><div class="card">'+photosCard()+'</div>';
     h+='<h2>Bloodwork</h2><div class="card">'+labsCard()+'</div><h2>'+esc((S.trt&&S.trt.name)||'Medication')+' log</h2><div class="card">'+trtCard()+'</div>';
     h+='<h2>Health and life changes</h2><div class="card">'+eventsCard()+'</div>';
     h+='<h2>Rehab</h2><div class="stack">'+rehabCard()+'</div>';
@@ -2596,7 +2843,7 @@ var INFO={
     if(!fs.length)h+='<div class="card"><div class="note" style="margin:0">Nothing stands out. Keep logging.</div></div>';
     fs.forEach(function(f){
       h+='<div class="card fnd '+f.sev+'"'+(f.dismissed?' style="opacity:.55"':'')+'><div class="sev">'+(f.sev==='high'?'Priority':f.sev==='med'?'Worth fixing':'Note')+'</div><b>'+esc(f.title)+'</b><div class="note">'+esc(f.detail)+'</div>';
-      if(f.addon&&!f.dismissed)h+='<div class="note" style="color:var(--ink)">'+(f.placed?'Added <b>'+esc(EX[f.addon].n)+'</b> to '+dayById(f.placed).dow+' ('+Prog.ADD[f.addon].m+' min, still under 45).':'Queued: '+esc(EX[f.addon].n)+' starts once the add-on already on that day is cleared.')+'</div>';
+      if(f.addon&&!f.dismissed)h+='<div class="note" style="color:var(--ink)">'+(f.placed?'Added <b>'+esc(EX[f.addon].n)+'</b> to '+dayNo(f.placed)+' ('+Prog.ADD[f.addon].m+' min, still under 45).':'Queued: '+esc(EX[f.addon].n)+' starts once the add-on already on that day is cleared.')+'</div>';
       if(f.lift&&A.ahead[f.lift]&&S.cycle>1)h+='<div style="margin-top:10px" class="stack"><button class="btn w" type="button" data-act="applytm" data-k="'+f.lift+'">Raise training max to '+A.ahead[f.lift].suggest+' kg now</button></div>';
       if(f.act&&!f.dismissed)h+='<div style="margin-top:10px" class="stack"><button class="btn w" type="button" data-act="fbapply" data-id="'+f.id+'">'+(f.act.t==='tm'?'Raise training max to '+f.act.v+' kg':f.act.v?'Turn on Heavy mat week':'Turn off Heavy mat week')+'</button></div>';
       if(f.addon||f.lift||f.act)h+='<div style="margin-top:8px"><button class="btn s" type="button" data-act="'+(f.dismissed?'undismiss':'dismiss')+'" data-id="'+f.id+'">'+(f.dismissed?'Restore':'Ignore this')+'</button></div>';
@@ -2650,6 +2897,7 @@ var INFO={
       var ts=trtStats();if(ts.last)lines.push('The athlete is on prescribed '+((S.trt&&S.trt.name)||'TRT')+': this week '+ts.thisWk+' '+ts.u+', last 4 weeks average '+ts.avgWk+' '+ts.u+' a week'+(ts.interval?', usually every '+ts.interval+' days':'')+'. Never suggest changing the dose or timing; you may note patterns (for example energy or recovery across the dosing interval) and suggest raising them with the prescriber.');})();
     (S.events||[]).forEach(function(ev){var c=evCompare(ev);lines.push('Health or life change on '+ev.d+': '+ev.t+'. Averages before ('+c.npre+' days) vs since ('+c.npost+' days): '+(c.rows.map(function(r){return r.n+' '+r.a+' -> '+r.b}).join(', ')||'not enough WHOOP data yet')+(c.energy?'; session energy rating (1-3) '+(c.energy.a!=null?c.energy.a+' -> ':'')+c.energy.b:'')+'. Comment on whether the data supports what the athlete has noticed, and what it means for training.')});
     (function(){var vh=volHistory();if(vh.length)lines.push('Weekly training volume (weight x reps, kg; deload weeks drop by design): '+vh.map(function(x){return 'cycle '+x.c+' week '+(x.w+1)+' '+x.total+' ('+x.n+' sessions, main-lift working '+x.work+')'}).join('; ')+'.')})();
+    v6Lines().forEach(function(x){lines.push(x)});
     lines.push('The app\'s own rule-based flags: '+(A.findings.map(function(f){return f.title}).join('; ')||'none')+'.');
     lines.push('Tasks: 1) Name the two or three most important inefficiencies or imbalances, using height, bodyweight and recovery as context where they matter. 2) For each, give one specific fix that fits inside 45 minutes: say what to swap or trim, not only what to add. 3) Say whether any training max should change now, and why. 4) For any pain note, suggest one alternative exercise that avoids the described painful movement but trains the same area. 5) One recovery or load-management note given the mat training. Do not diagnose injuries; if any pain flag is 4 or higher, tell them to see a physio if it repeats. Be direct and specific to these numbers.');
     return lines.join('\n');
@@ -2676,7 +2924,7 @@ var INFO={
     var vh=volHistory(),vc=vh.length?vh[vh.length-1]:null,vp=vh.length>1?vh[vh.length-2]:null;
     var volH='<h2>Training volume</h2><div class="card">'+(vc?'<div class="row"><b>This week: '+fmtKg(vc.total)+'</b><span class="note" style="margin:0">'+vc.n+' sessions'+(vp&&vp.total?' · '+(vc.total>=vp.total?'+':'')+Math.round((vc.total-vp.total)/vp.total*100)+'% on last week':'')+'</span></div>'+
       (vh.length>=2?line(vh.map(function(x){return x.total}),null,'kg','Weekly volume'):'<div class="note">A weekly chart appears after your second week.</div>')+'<div class="note">Deload weeks are meant to drop. Main-lift working sets this week: '+fmtKg(vc.work)+'.</div>':'<div class="note" style="margin:0">Appears after your first finished session.</div>')+'</div>';
-    var ins=volH+'<h2>Goals</h2><div class="card">'+goalsCard()+'</div>'+(sc.length?'<h2>Scorecard</h2><div class="card">'+scoreTable(sc)+'</div>':'')+
+    var ins=(S.goalsA?'<h2>April goals</h2><div class="card">'+aprilCard()+'</div>':'')+volH+'<h2>Goals</h2><div class="card">'+goalsCard()+'</div>'+(sc.length?'<h2>Scorecard</h2><div class="card">'+scoreTable(sc)+'</div>':'')+
       '<h2>Load and recovery</h2><div class="card"><div class="note" style="margin:0">'+(lr?'Last 7 days of WHOOP strain: '+lr.acute+', against your usual week of '+lr.chronic+' ('+lr.ratio+'×). '+(lr.ratio>1.5?'A big jump: injury risk rises, so ease off.':lr.ratio>1.25?'Higher than usual; watch recovery.':lr.ratio<0.8?'A light week.':'In your normal range.'):'Needs about 10 days of WHOOP strain.')+'</div>'+
       (sp.ok?'<div class="note">On good sleep or recovery days you beat the last-set target by '+sp.g+' reps on average; on poor days by '+sp.b+' ('+sp.ng+' and '+sp.nb+' sessions).</div>':'<div class="note">Sleep against performance: needs 3 sessions on good and 3 on poor recovery days (so far '+sp.g+' and '+sp.b+').</div>')+
       (ef.length>=2?line(ef.slice(-12).map(function(x){return x.v}),null,z2eff('tm').length>=z2eff('w').length?'':'W/bpm',z2eff('tm').length>=z2eff('w').length?'Zone 2 treadmill fitness index (higher is fitter)':'Zone 2 watts per heartbeat'):'<div class="note">Cardio efficiency appears after two zone 2 sessions with heart rate and either speed and incline, or watts.</div>')+'</div>'+
@@ -2729,6 +2977,7 @@ var INFO={
       (w.refresh?'<button class="btn w" type="button" data-act="whsync"'+(WH.busy?' disabled':'')+'>'+(WH.busy?'Syncing…':'Sync WHOOP now')+'</button><button class="btn w" type="button" data-act="whoff">Disconnect WHOOP</button>':
         '<button class="cta" type="button" data-act="whconnect"'+(ac.code?'':' disabled')+'>Connect WHOOP</button>')+
       '<div class="note" style="margin:0" aria-live="polite">'+esc(WH.msg||(w.refresh?'WHOOP connected'+(S.whoop?'. Last sync '+new Date(S.whoop.t).toLocaleString('en-AU',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+'.':'.'):'Not connected.'))+'</div></div></div>';
+    h+='<h2>Deloads</h2><div class="card"><button type="button" class="flag" role="checkbox" aria-checked="'+(S.dlMode!=='classic')+'" data-act="dlmode" style="width:100%"><span class="bx">'+(S.dlMode!=='classic'?'✓':'')+'</span><span><b>Deload when I need it</b></span></button><div class="note">On: the app watches your lifts, WHOOP, load, what you report and life stress, and suggests a deload (never more often than every 4th week, or straight away for illness or pain of 4+). If week 3 ends all green, you skip it. Off: a deload every 4th week.</div></div>';
     h+='<h2>Live heart rate</h2><div class="card"><button type="button" class="flag" role="checkbox" aria-checked="'+(S.hrAuto!==false)+'" data-act="hrautot" style="width:100%"><span class="bx">'+(S.hrAuto!==false?'✓':'')+'</span><span><b>Connect to my WHOOP when a workout starts</b></span></button>'+
       '<div class="note">Uses the WHOOP app\'s Heart Rate Broadcast. Pick your strap once from Chrome\'s list; after that it reconnects when you tap Start or tick your first set. Some phones show the list again each time, which is one tap.'+(S.hrName?' Strap: '+esc(S.hrName)+'.':'')+'</div></div>';
     var wc=wiCfg();
@@ -2899,7 +3148,22 @@ var INFO={
     else if(a==='skip'){lg.skipped=true;lg.done=false;U.view='today';stopTimer()}
     else if(a==='unskip'){lg.skipped=false}
     else if(a==='heavy'){S.heavy=!S.heavy}
-    else if(a==='nextweek'){S.week++;S.reviewDue=true;setTimeout(function(){ghBackup(false)},500)}
+    else if(a==='nextweek'){if(S.dlNext&&S.week<3){S.resume=S.week<2?S.week+1:null;S.week=3;S.dlNext=false;S.lastDl=today();S.dlDone=S.cycle}
+      else if(S.week===2){S.week=3;S.resume=null;S.lastDl=today();S.dlDone=S.cycle}else S.week++;S.reviewDue=true;setTimeout(function(){ghBackup(false)},500)}
+    else if(a==='dlresume'){if(S.resume!=null){S.week=S.resume;S.resume=null}}
+    else if(a==='dlaccept'){var st5=dlStatus(),anyDone=DAYS.some(function(dd){var l5=getLog(dd.id);return l5.done||l5.t0});
+      if(st5.kind==='urgent'&&!anyDone){S.resume=S.week<3?S.week:null;S.week=3;S.lastDl=today();S.dlDone=S.cycle}else S.dlNext=true}
+    else if(a==='dlsnooze'){S.dlSnooze=addDays(today(),5)}
+    else if(a==='dlcancel'){S.dlNext=false}
+    else if(a==='dlmode'){S.dlMode=S.dlMode==='classic'?'auto':'classic'}
+    else if(a==='stress'){S.stress=S.stress||{};var sv=+d.v;S.stress[today()]=S.stress[today()]===sv?0:sv}
+    else if(a==='bwflag'){S.bwFlag=S.bwFlag||{};if(S.bwFlag[today()]===d.v)delete S.bwFlag[today()];else S.bwFlag[today()]=d.v}
+    else if(a==='bwunflag'){if(S.bwFlag)delete S.bwFlag[d.d]}
+    else if(a==='gaedit'){U.gaedit=!U.gaedit}
+    else if(a==='gasave'){var G=S.goalsA;G.date=$('ga-date').value||G.date;Object.keys(GA_LBL).forEach(function(k){var v=parseFloat($('ga-'+k).value);if(v>0){G.items[k]=G.items[k]||{};if(G.items[k].to!==v)G.items[k].to=v;if(G.items[k].from==null)G.items[k].from=gaCur(k)}else delete G.items[k]});U.gaedit=false}
+    else if(a==='fdsave'){var fdd=$('fd-d').value||today(),kk=parseFloat($('fd-k').value),pp=parseFloat($('fd-p').value);S.food=S.food||{};if(kk>0)S.food[fdd]={kcal:Math.round(kk),p:pp>0?Math.round(pp):null,src:'manual'};else delete S.food[fdd];U.fmsg=kk>0?'Saved '+fmtD(fdd)+'.':'Removed '+fmtD(fdd)+'.'}
+    else if(a==='phsave'){phSave();return}
+    else if(a==='phshow'){phShow(d.id);return}
     else if(a==='plan'){U.view='next';U.nc={};S.reviewDue=true}
     else if(a==='nc'){U.nc[d.k]=d.m}
     else if(a==='startcycle'){LIFTS.forEach(function(L){S.tm[L.k]=newTm(L.k,U.nc[L.k]||'add')});S.cycle++;S.week=0;U.view='today';setTimeout(function(){ghBackup(true)},500)}
@@ -2962,7 +3226,7 @@ var INFO={
     save();V();
   });
   document.addEventListener('keydown',function(ev){if(ev.key==='Escape'&&(U.pf||U.sw||U.info||U.xw||U.cal)){U.pf=null;U.sw=null;U.info=null;U.xw=null;U.cal=null;cancelAnimationFrame(AN.raf);V()}});
-  document.addEventListener('change',function(ev){var t=ev.target;if(t.dataset&&t.dataset.ctype){var Dk=dayById(U.day),cc=cardioEntry(t.dataset.ctype,Dk,t.dataset.ctype.split('-').pop()),ci=ctInfo(t.value);cc.type=t.value;cc.machine=ci?ci.n:'';if(t.value)S.lastCT=t.value;save();V();return}if(t.dataset&&t.dataset.photo)onPhoto(t);if(t.dataset&&t.dataset.labfile)onLabFile(t)});
+  document.addEventListener('change',function(ev){var t=ev.target;if(t.dataset&&t.dataset.pphoto){onPPhoto(t);return}if(t.dataset&&t.dataset.mfpcsv){onMfpCsv(t);return}if(t.dataset&&t.dataset.fdate){U.fdate=t.value||today();V();return}if(t.dataset&&t.dataset.ctype){var Dk=dayById(U.day),cc=cardioEntry(t.dataset.ctype,Dk,t.dataset.ctype.split('-').pop()),ci=ctInfo(t.value);cc.type=t.value;cc.machine=ci?ci.n:'';if(t.value)S.lastCT=t.value;save();V();return}if(t.dataset&&t.dataset.photo)onPhoto(t);if(t.dataset&&t.dataset.labfile)onLabFile(t)});
   document.addEventListener('input',function(ev){
     var t=ev.target,v=parseFloat(t.value),D=U.day?dayById(U.day):null,lg=D&&U.view==='session'?getLog(D.id):null;
     if(t.dataset.ex){S.ex[t.dataset.ex][t.dataset.f]=t.value===''?'':v;save();onbOut()}

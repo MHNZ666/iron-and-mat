@@ -142,6 +142,30 @@ export default {
       });
     }
 
+    // Review progress photos: today's set compared with earlier ones (needs ANTHROPIC_API_KEY)
+    if (path === "/photos/review") {
+      if (!env.ANTHROPIC_API_KEY) return reply(501, { error: "Photo feedback is not set up on this server." });
+      const imgs = Array.isArray(body.images) ? body.images.slice(0, 9) : [];
+      if (!imgs.length || imgs.some((x) => !x || typeof x.b64 !== "string" || x.b64.length > 3000000 || !/^[A-Za-z0-9+/=]+$/.test(x.b64))) return reply(400, { error: "Missing or oversized photos." });
+      const content = [];
+      imgs.forEach((x) => { content.push({ type: "text", text: "Photo: " + String(x.label || "").slice(0, 80) }); content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: x.b64 } }); });
+      content.push({ type: "text", text: "You are a supportive, honest strength coach reviewing progress photos the athlete took of himself to track body composition. " + String(body.context || "").slice(0, 2000) +
+        " Compare today's photos with any earlier ones labelled first or previous set. Comment only on what is visible: muscle development (shoulders, chest, arms, back, legs), where fat appears to be coming off, waist, posture, and overall composition. Lighting and pose differences can mislead, so say so where relevant. Give at most a rough body-fat range, never an exact number. Be constructive and specific, never judgemental about appearance. Reply with JSON only: {\"summary\": \"2-3 sentences\", \"muscle\": \"...\", \"fat\": \"...\", \"posture\": \"...\", \"changes\": \"since the earlier photos, or empty if none\", \"focus\": \"one or two things to focus on next\"}. Plain text, no line breaks inside strings." });
+      return slow(async () => {
+        const r = await fetch("https://api.anthropic.com/v1/messages", {
+          method: "POST",
+          headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+          body: JSON.stringify({ model: MODEL, max_tokens: 12000, messages: [{ role: "user", content }] }),
+        });
+        if (!r.ok) { let why = ""; try { const ej = await r.json(); why = (ej.error && ej.error.message) || ""; } catch (e) {} return { _status: r.status === 429 ? 429 : 502, error: "Anthropic API error " + r.status + (why ? ": " + why.slice(0, 160) : "") }; }
+        const j = await r.json();
+        const t = (j.content || []).filter((c) => c.type === "text").map((c) => c.text).join("");
+        const m = t.match(/\{[\s\S]*\}/);
+        let out = null; try { out = m ? JSON.parse(m[0].replace(/\n/g, " ")) : null; } catch (e) { out = null; }
+        return out && out.summary ? out : { summary: t.replace(/[{}"]/g, "").slice(0, 1500) };
+      });
+    }
+
     if (path === "/cardio/read") {
       if (!env.ANTHROPIC_API_KEY) return reply(501, { error: "Photo reading is not set up on this server." });
       const img = String(body.image || "");
