@@ -768,7 +768,7 @@ var INFO={
 </script>
 <script>
 (function(){
-  var KEY='iron-mat-v1',VERSION='6.0.1 (1 Dec 2026)';
+  var KEY='iron-mat-v1',VERSION='6.0.2 (2 Dec 2026)';
   var LIFTS=[
     {k:'press',n:'Overhead Press',up:true},{k:'dead',n:'Deadlift',up:false},
     {k:'bench',n:'Bench Press',up:true},{k:'squat',n:'Squat',up:false}
@@ -910,7 +910,14 @@ var INFO={
 
   /* ---------- saving: this device first, then your Claude account when available ---------- */
   var Sync={ref:null,busy:false,dirty:false,t:null,on:false};
-  function save(){S.u=Date.now();
+  function cardioTick(){
+    // cardio or sprints with stats entered (typed or from a machine photo) count as done, even if the block was never ticked
+    Object.keys(S.cardio||{}).forEach(function(key){var m=key.match(/^(.*)-(cond|sprint)$/);if(!m)return;var lg=S.logs[m[1]],c=S.cardio[key]||{};
+      if(!lg||!lg.ex||!(num(c.min)||num(c.dist)||num(c.w)||num(c.cal)))return;if((lg.ex[m[2]]||[])[0])return;
+      lg.ex[m[2]]=[true];if(lg.t0&&lg.sets&&!lg.sets.some(function(x){return x.b===m[2]})){var tot=((lg.t1||Date.now())-lg.t0)/1000,s0=lg.sets.length?lg.sets[lg.sets.length-1].e:0,dur=(num(c.min)||8)*60;
+        lg.sets.push({n:m[2]==='sprint'?'Bike sprints':'Cardio',b:m[2],i:0,w:'',r:null,sec:Math.round(dur),s:Math.round(s0),e:Math.round(Math.min(tot,s0+dur)),batch:1})}});
+  }
+  function save(){try{cardioTick()}catch(e){}S.u=Date.now();
     if(Safe.blocked)return;
     try{localStorage.setItem(KEY,JSON.stringify(S));if(Safe.full){Safe.full=false;Safe.warn=''}}
     catch(e){
@@ -2447,7 +2454,9 @@ var INFO={
       var on=b.dataset.v===v||(v==='session'&&b.dataset.v==='today');
       if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
     });
-    $('revdot').hidden=!(A&&(S.reviewDue||A.findings.some(function(f){return f.sev==='high'&&!f.dismissed})));
+    var hiF=A?A.findings.filter(function(f){return f.sev==='high'&&!f.dismissed}).map(function(f){return f.id||f.title}):[];
+    if(v==='review'&&hiF.some(function(x){return (S.revSeen||[]).indexOf(x)<0})){S.revSeen=hiF;setTimeout(save,0)}
+    $('revdot').hidden=!(A&&(S.reviewDue||hiF.some(function(x){return (S.revSeen||[]).indexOf(x)<0})));
     $('repdot').hidden=!(S.reports||[]).some(function(r){return !r.seen});
     h=v==='onboard'?vOnboard():v==='today'?vToday():v==='session'?vSession():v==='review'?vReview():v==='reports'?vReports():v==='progress'?vProgress():v==='settings'?vSettings():vNext();
     if(U.rpick)h+=pickModal();else if(U.pf)h+=painModal();else if(U.info)h+=infoModal();else if(U.sw)h+=swapModal();else if(U.xw)h+=xModal();else if(U.cal)h+=dayModal();
