@@ -768,7 +768,7 @@ var INFO={
 </script>
 <script>
 (function(){
-  var KEY='iron-mat-v1',VERSION='6.0.2 (2 Dec 2026)';
+  var KEY='iron-mat-v1',VERSION='6.0.3 (2 Dec 2026)';
   var LIFTS=[
     {k:'press',n:'Overhead Press',up:true},{k:'dead',n:'Deadlift',up:false},
     {k:'bench',n:'Bench Press',up:true},{k:'squat',n:'Squat',up:false}
@@ -822,6 +822,7 @@ var INFO={
       if(!S.gaSeed1){if(!S.goalsA)S.goalsA={date:'2027-04-01',start:'2026-12-01',items:{bw:{to:102,from:109},squat:{to:115,from:78},bench:{to:100,from:87},dead:{to:145,from:91},press:{to:65,from:null}}};S.gaSeed1=1;chg=true}
       if(S.goalsA)Object.keys(S.goalsA.items).forEach(function(k){var it=S.goalsA.items[k];if(it.from==null){var c0=gaCur(k);if(c0){it.from=Math.round(c0*10)/10;chg=true}}});
       if(!S.dlMode){S.dlMode='auto';chg=true}
+      if(!S.spSeed1){var sp=S.cardio&&S.cardio['1-0-d5-sprint'];if(sp&&sp.d==='2026-12-02'&&sp.rounds==null){sp.rounds=10;sp.on=10;sp.off=40}S.spSeed1=1;chg=true}
       if(chg)save()}catch(e){}
     loadProfile();
     // one-time correction: 30 Nov was 32 min of treadmill walking at 6 km/h and 2% incline, with no break
@@ -1989,6 +1990,7 @@ var INFO={
     var key=cKey(d,kind),c=S.cardio[key]||{},iv=kind==='cond'&&Prog.condMode(S.week)==='intervals',ph=U.photo[key]||'';
     var ty=ctype(c),info=ctInfo(ty)||{f:'other'},mode=c.mode||(kind==='sprint'?'sprint':iv?'int':'zone2'),hh=cHR(c,lg),ti=tmIndex(c);
     var h='<div class="card" style="margin-top:10px"><div class="row"><b style="font:700 18px var(--display);text-transform:uppercase">Results</b>'+(c.src==='photo'?'<span class="pill">Read from photo</span>':'')+'</div>';
+    if(kind==='sprint')h+='<div class="fields" style="grid-template-columns:1fr 1fr 1fr">'+cf(key,'rounds','Rounds',c.rounds)+cf(key,'on','Seconds on',c.on)+cf(key,'off','Seconds off',c.off)+'</div><div class="note" style="margin-top:4px">Only if you did something different from the plan ('+Prog.rounds(S.cycle,S.heavy)+' × 10 s on, 50 s off).</div>';
     h+='<div class="fields" style="grid-template-columns:1fr 1fr 1fr">'+cf(key,'min','Minutes',c.min)+cf(key,'dist','Distance km',c.dist)+cf(key,'cal','Calories',c.cal)+
       (info.f==='bike'||info.f==='row'?cf(key,'w','Avg watts',c.w):'<span></span>')+cf(key,'hr','Avg HR',c.hr)+cf(key,'mhr','Max HR',c.mhr)+'</div>'+
       (!num(c.hr)&&hh?'<div class="note">No average heart rate typed: using '+(hh.src==='live'?'your live heart rate during the cardio, '+hh.v+' bpm':'WHOOP’s whole-session average, '+hh.v+' bpm, which includes the other exercises')+'.</div>':'')+
@@ -2428,7 +2430,7 @@ var INFO={
         }else if(b.t==='grp'){b.ex.forEach(function(id){var rid=exId(id),ls=exLines(rid,pi);if(ls)add(EX[rid].n,ls)})}
         else if(b.t==='cond'||b.t==='sprint'){
           if(!(lg.ex[b.t]||[])[0]||partOf(b.t,0)!==pi)return;var c=S.cardio[cKey(d,b.t)]||{},ls=[];
-          if(b.t==='sprint')ls.push(Prog.rounds(S.cycle,S.heavy)+' rounds: 10 s all-out, 50 s easy');
+          if(b.t==='sprint')ls.push((num(c.rounds)||Prog.rounds(S.cycle,S.heavy))+' rounds: '+(num(c.on)||10)+' s all-out, '+(num(c.off)||50)+' s easy');
           else ls.push((c.mode||(Prog.condMode(S.week)==='intervals'?'int':'zone2'))==='int'?'4 × 4 min hard, 3 min easy between':'Steady zone 2');
           var st=[];if(c.min)st.push(c.min+' min');if(c.speed!=null&&c.speed!=='')st.push(c.speed+' km/h');if(c.incline!=null&&c.incline!=='')st.push(c.incline+'% incline');if(c.dist)st.push(c.dist+' km');if(c.w)st.push('avg '+c.w+' W');if(c.lvl)st.push('level '+c.lvl);if(c.hr)st.push('avg HR '+c.hr);if(c.cal)st.push(c.cal+' cal');
           var ci2=ctInfo(ctype(c));if(st.length)ls.push(st.join(', '));else miss.push((b.t==='sprint'?'Sprints':'Cardio')+' has no stats (minutes, speed and incline, or watts)');
@@ -2636,7 +2638,7 @@ var INFO={
       var xs=(l.xs&&l.xs[id]||[]).filter(function(v,i){return v&&(l.ex[id]||[])[i]}).map(function(v){return (v.w!=null?fmt(v.w)+' kg':'')+(v.r!=null?(v.w!=null?'×':'')+v.r:'')}).filter(Boolean);
       out.push('<b>'+esc(e.n)+'</b> '+n+' set'+(n>1?'s':'')+(xs.length?': '+esc(xs.join(', ')):''))});
     ['cond','sprint'].forEach(function(kind){if(!(l.ex&&(l.ex[kind]||[])[0]))return;var c=S.cardio[k+'-'+kind]||{};
-      out.push('<b>'+(kind==='sprint'?'Bike sprints':'Cardio')+'</b> '+esc([c.machine,c.min?c.min+' min':'',c.dist?c.dist+' km':'',c.w?c.w+' W':'',c.hr?'HR '+c.hr:''].filter(Boolean).join(', ')||'done'))});
+      out.push('<b>'+(kind==='sprint'?'Bike sprints':'Cardio')+'</b> '+esc([c.machine,c.rounds?c.rounds+' × '+(c.on||10)+'/'+(c.off||50)+' s':'',c.min?c.min+' min':'',c.dist?c.dist+' km':'',c.w?c.w+' W':'',c.hr?'HR '+c.hr:''].filter(Boolean).join(', ')||'done'))});
     return out;
   }
   function dayModal(){
@@ -2705,7 +2707,7 @@ var INFO={
     var ow=(S.whw||[]).filter(function(w){return inR(w.d)&&!matchedWh(w)});
     L.push('Other WHOOP activities in this period (jiu-jitsu and so on): '+(ow.map(function(w){return w.d+' '+w.sport+' '+w.min+' min, strain '+w.strain+(w.avg?', avg HR '+w.avg+', max '+w.max:'')}).join('; ')||'none')+'.');
     var xs=(S.extra||[]).filter(function(e){return inR(e.d)});if(xs.length)L.push('Extra workouts logged: '+xs.map(function(e){return e.d+' '+e.type+(e.min?' '+e.min+' min':'')+(e.dist?' '+e.dist+' km':'')+(e.rpe?' effort '+e.rpe+'/10':'')+(e.note?' ('+e.note+')':'')}).join('; ')+'.');
-    var cds=Object.keys(S.cardio).map(function(k){return S.cardio[k]}).filter(function(c){return inR(c.d)});if(cds.length)L.push('Cardio machine data: '+cds.map(function(c){var ci=ctInfo(ctype(c)),ti=tmIndex(c);return c.d+' '+c.mode+' '+(ci?ci.n:(c.machine||''))+(c.min?' '+c.min+' min':'')+(c.speed?' '+c.speed+' km/h':'')+(c.incline!=null&&c.incline!==''?' '+c.incline+'% incline':'')+(c.w?' '+c.w+' W':'')+(c.lvl?' level '+c.lvl:'')+(c.hr?' avg HR '+c.hr:'')+(ti?' treadmill fitness index '+ti:'')}).join('; ')+'. For treadmill work, the same speed and incline at a lower heart rate (a higher fitness index) means fitter; comment on that trend and give the next session’s speed and incline.');
+    var cds=Object.keys(S.cardio).map(function(k){return S.cardio[k]}).filter(function(c){return inR(c.d)});if(cds.length)L.push('Cardio machine data: '+cds.map(function(c){var ci=ctInfo(ctype(c)),ti=tmIndex(c);return c.d+' '+c.mode+' '+(ci?ci.n:(c.machine||''))+(c.rounds?' '+c.rounds+' rounds '+(c.on||10)+'s on/'+(c.off||50)+'s off':'')+(c.min?' '+c.min+' min':'')+(c.speed?' '+c.speed+' km/h':'')+(c.incline!=null&&c.incline!==''?' '+c.incline+'% incline':'')+(c.w?' '+c.w+' W':'')+(c.lvl?' level '+c.lvl:'')+(c.hr?' avg HR '+c.hr:'')+(ti?' treadmill fitness index '+ti:'')}).join('; ')+'. For treadmill work, the same speed and incline at a lower heart rate (a higher fitness index) means fitter; comment on that trend and give the next session’s speed and incline.');
     var pn=S.pain.filter(function(x){return inR(x.d)});L.push('Pain flags in this period: '+(pn.map(function(x){return x.d+' '+x.part+(x.side?' '+x.side:'')+' '+x.v+'/10 on '+x.ex+(x.addr?' (addressing)':' (short-term)')+(x.trig?', caused by '+x.trig:'')+(x.note?': '+x.note:'')}).join('; ')||'none')+'.');
     var iss=(S.issues||[]).filter(function(is){return is.active||inR(is.resolved)});if(iss.length)L.push('Issues being addressed: '+iss.map(function(is){var wa=weekAvgs(is),dr=issueDrill(is);return is.part+(is.side?' '+is.side:'')+' since '+is.start+' (linked: '+is.exNames.join(', ')+'), drill '+(dr?EX[dr].n+' level '+((is.lvl||0)+1):'none (knee: warm-up covers it)')+', weekly pain '+wa.map(function(x){return x.v}).join(' > ')+' ('+trendWord(wa)+')'+(is.active?'':', resolved '+is.resolved)}).join('; ')+'.');
     var dz=(S.doses||[]).filter(function(x){return inR(ymdOf(x.t))});if(dz.length)L.push('Doses logged in this period ('+((S.trt&&S.trt.name)||'TRT')+', as prescribed): '+dz.map(function(x){return ymdOf(x.t)+' '+hhmm(x.t)+' '+x.amount+' '+x.unit+(x.site?' '+x.site:'')}).join('; ')+'.');
@@ -2732,7 +2734,7 @@ var INFO={
   }
   function reportPrompt(per){
     var base=claudePrompt().split('\n').filter(function(l){return !/^You are a strength coach|^Tasks:/.test(l)});
-    var cd=Object.keys(S.cardio).map(function(k){var c=S.cardio[k];return c.d+' '+c.mode+(c.machine?' '+c.machine:'')+(c.min?' '+c.min+'min':'')+(c.dist?' '+c.dist+'km':'')+(c.w?' avg '+c.w+'W':'')+(c.lvl?' level '+c.lvl:'')+(c.speed?' '+c.speed+'km/h':'')+(c.incline?' incline '+c.incline+'%':'')+(c.hr?' avgHR '+c.hr:'')+(c.mhr?' maxHR '+c.mhr:'')}).slice(-12);
+    var cd=Object.keys(S.cardio).map(function(k){var c=S.cardio[k];return c.d+' '+c.mode+(c.machine?' '+c.machine:'')+(c.rounds?' '+c.rounds+' rounds '+(c.on||10)+'s on/'+(c.off||50)+'s off':'')+(c.min?' '+c.min+'min':'')+(c.dist?' '+c.dist+'km':'')+(c.w?' avg '+c.w+'W':'')+(c.lvl?' level '+c.lvl:'')+(c.speed?' '+c.speed+'km/h':'')+(c.incline?' incline '+c.incline+'%':'')+(c.hr?' avgHR '+c.hr:'')+(c.mhr?' maxHR '+c.mhr:'')}).slice(-12);
     var mx=S.whoop&&S.whoop.maxhr||190,pr=periodRange(per),prev=(S.reports||[]).slice().sort(function(a,b){return b.t-a.t})[0];
     var r5=readiness(),sc=scorecards(),lr=loadRatio(),sp=sleepPerf(),pt=painTimeline(),gl=GOALS.map(function(G){var s=goalStatus(G.k);return s&&s.cur!=null?G.n+' '+s.cur+' toward '+s.to+(G.u?' '+G.u:'')+' ('+s.pct+'%'+(s.rate!=null?', '+s.rate+' a week':'')+(s.eta?', projected '+s.eta:', not moving toward it')+')':null}).filter(Boolean);
     var secs=per==='today'?'"Summary", "Sleep and recovery", "Readiness", "Today\'s training", "Body, weight and health", "Next 24 hours"':'"Summary", "April progress", "Readiness", "Follow-up", "Strength", "Muscle growth", "Balance and weak points", "Conditioning", "Recovery and load", "Health and bloodwork", "Joints and pain", "Goals", "Next week"';
@@ -2888,7 +2890,7 @@ var INFO={
     var ss=sessions().slice(-10).map(function(s){return s.id+(s.skipped?' skipped':' '+(s.t0?ymdOf(s.t0)+' '+hhmm(s.t0)+'-'+hhmm(s.t1)+' ':'')+(s.mins||'?')+' min'+(s.bt&&s.bt.length?' ['+s.bt.map(function(x){return x.label+' '+x.act+'/'+x.plan}).join(', ')+' actual/planned min]':''))});
     lines.push('Recent sessions: '+(ss.join(', ')||'none')+'.');
     lines.push('Accessory working weights (kg): '+Object.keys(S.loads).filter(function(k){return S.loads[k]&&EX[k]}).map(function(k){return EX[k].n+' '+S.loads[k]}).join('; ')+'.');
-    var cd=Object.keys(S.cardio).map(function(k){var c=S.cardio[k];return c.d+' '+c.mode+(c.machine?' '+c.machine:'')+(c.min?' '+c.min+'min':'')+(c.dist?' '+c.dist+'km':'')+(c.w?' '+c.w+'W':'')+(c.hr?' HR'+c.hr:'')+(c.photo&&!(c.w||c.dist||c.cal)?' [photo '+c.photo+' needs reading]':'')}).slice(-10);
+    var cd=Object.keys(S.cardio).map(function(k){var c=S.cardio[k];return c.d+' '+c.mode+(c.machine?' '+c.machine:'')+(c.rounds?' '+c.rounds+' rounds '+(c.on||10)+'s on/'+(c.off||50)+'s off':'')+(c.min?' '+c.min+'min':'')+(c.dist?' '+c.dist+'km':'')+(c.w?' '+c.w+'W':'')+(c.hr?' HR'+c.hr:'')+(c.photo&&!(c.w||c.dist||c.cal)?' [photo '+c.photo+' needs reading]':'')}).slice(-10);
     lines.push('Cardio sessions: '+(cd.join('; ')||'none')+'.');
     var nts=doneLogs().filter(function(x){return x.l.note}).sort(function(p,q){return p.l.t0-q.l.t0}).slice(-8).map(function(x){return ymdOf(x.l.t0)+' '+x.id+': '+x.l.note});
     var rws=rwState();lines.push('Backward incline walk warm-up: level '+rws.lvl+' of '+RW.length+'; recent: '+(rws.hist.slice(-6).map(function(x){return x.d+' '+x.speed+'km/h '+x.incline+'% knee '+x.knee}).join('; ')||'none')+'.');
