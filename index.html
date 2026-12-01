@@ -768,7 +768,7 @@ var INFO={
 </script>
 <script>
 (function(){
-  var KEY='iron-mat-v1',VERSION='6.1 (2 Dec 2026)';
+  var KEY='iron-mat-v1',VERSION='6.1.1 (2 Dec 2026)';
   var LIFTS=[
     {k:'press',n:'Overhead Press',up:true},{k:'dead',n:'Deadlift',up:false},
     {k:'bench',n:'Bench Press',up:true},{k:'squat',n:'Squat',up:false}
@@ -2534,7 +2534,7 @@ var INFO={
       var on=b.dataset.v===v||(v==='session'&&b.dataset.v==='today');
       if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
     });
-    var hiF=A?A.findings.filter(function(f){return f.sev==='high'&&!f.dismissed}).map(function(f){return f.id||f.title}):[];
+    var hiF=A?A.findings.filter(function(f){return f.sev==='high'&&!f.dismissed&&!(S.fread||{})[f.id]&&!(S.cycle===1&&/^ahead-/.test(f.id))}).map(function(f){return f.id||f.title}):[];
     if(v==='review'&&hiF.some(function(x){return (S.revSeen||[]).indexOf(x)<0})){S.revSeen=hiF;setTimeout(save,0)}
     $('revdot').hidden=!(A&&(S.reviewDue||hiF.some(function(x){return (S.revSeen||[]).indexOf(x)<0})));
     $('repdot').hidden=!(S.reports||[]).some(function(r){return !r.seen});
@@ -2930,14 +2930,22 @@ var INFO={
     h+='<h2>What needs attention</h2><div class="stack">';
     var fs=A.findings;
     if(!fs.length)h+='<div class="card"><div class="note" style="margin:0">Nothing stands out. Keep logging.</div></div>';
-    fs.forEach(function(f){
-      h+='<div class="card fnd '+f.sev+'"'+(f.dismissed?' style="opacity:.55"':'')+'><div class="sev">'+(f.sev==='high'?'Priority':f.sev==='med'?'Worth fixing':'Note')+'</div><b>'+esc(f.title)+'</b><div class="note">'+esc(f.detail)+'</div>';
-      if(f.addon&&!f.dismissed)h+='<div class="note" style="color:var(--ink)">'+(f.placed?'Added <b>'+esc(EX[f.addon].n)+'</b> to '+dayNo(f.placed)+' ('+Prog.ADD[f.addon].m+' min, still under 45).':'Queued: '+esc(EX[f.addon].n)+' starts once the add-on already on that day is cleared.')+'</div>';
-      if(f.lift&&A.ahead[f.lift]&&S.cycle>1)h+='<div style="margin-top:10px" class="stack"><button class="btn w" type="button" data-act="applytm" data-k="'+f.lift+'">Raise training max to '+A.ahead[f.lift].suggest+' kg now</button></div>';
-      if(f.act&&!f.dismissed)h+='<div style="margin-top:10px" class="stack"><button class="btn w" type="button" data-act="fbapply" data-id="'+f.id+'">'+(f.act.t==='tm'?'Raise training max to '+f.act.v+' kg':f.act.v?'Turn on Heavy mat week':'Turn off Heavy mat week')+'</button></div>';
-      if(f.addon||f.lift||f.act)h+='<div style="margin-top:8px"><button class="btn s" type="button" data-act="'+(f.dismissed?'undismiss':'dismiss')+'" data-id="'+f.id+'">'+(f.dismissed?'Restore':'Ignore this')+'</button></div>';
-      h+='</div>';
+    var RD=S.fread||{},open=fs.filter(function(f){return !f.dismissed&&!RD[f.id]}),done=fs.filter(function(f){return f.dismissed||RD[f.id]});
+    if(fs.length&&!open.length)h+='<div class="card"><div class="note" style="margin:0">All read. Nothing new.</div></div>';
+    open.forEach(function(f){
+      var calib=f.lift&&S.cycle===1&&/^ahead-/.test(f.id),ah=f.lift&&A.ahead[f.lift];
+      h+='<div class="card fnd '+(calib?'low':f.sev)+'"><div class="sev">'+(calib?'Note':f.sev==='high'?'Priority':f.sev==='med'?'Worth fixing':'Note')+'</div><b>'+esc(f.title)+'</b><div class="note">'+esc(f.detail)+'</div>';
+      if(calib)h+='<div class="note" style="color:var(--ink)">Calibration month: after each session the app already raises your training max by up to 10% (it is now '+fmt(S.tm[f.lift])+' kg) and raises it again next session if your sets still show more. You can also jump straight to '+ah.suggest+' kg now.</div>';
+      if(f.addon)h+='<div class="note" style="color:var(--ink)">'+(f.placed?'Already done: added <b>'+esc(EX[f.addon].n)+'</b> to '+dayNo(f.placed)+' ('+Prog.ADD[f.addon].m+' min, still under 45).':'Queued: '+esc(EX[f.addon].n)+' starts once the add-on already on that day is cleared.')+'</div>';
+      var btns='';
+      if(ah&&+S.tm[f.lift]<ah.suggest)btns+='<button class="btn w" type="button" data-act="fdo" data-id="'+f.id+'" data-k="'+f.lift+'">Make this change: training max '+fmt(S.tm[f.lift])+' → '+ah.suggest+' kg</button>';
+      else if(f.act)btns+='<button class="btn w" type="button" data-act="fbapply" data-id="'+f.id+'">Make this change: '+(f.act.t==='tm'?'training max to '+f.act.v+' kg':f.act.v?'turn on Heavy mat week':'turn off Heavy mat week')+'</button>';
+      h+='<div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">'+btns+
+        (f.addon?'<button class="btn s" type="button" data-act="fread" data-id="'+f.id+'">Keep it</button><button class="btn s" type="button" data-act="dismiss" data-id="'+f.id+'" data-rm="1">Remove it</button>'
+          :btns?'<button class="btn s" type="button" data-act="dismiss" data-id="'+f.id+'">Ignore this</button>':'<button class="btn s" type="button" data-act="fread" data-id="'+f.id+'">Got it</button>')+'</div></div>';
     });
+    if(done.length){h+='<button type="button" class="linkb" data-act="fdone" style="margin-top:6px">'+(U.fdone?'Hide':'Show')+' '+done.length+' read</button>';
+      if(U.fdone)done.forEach(function(f){h+='<div class="card fnd low" style="opacity:.6"><b>'+esc(f.title)+'</b><div class="note">'+esc(S.fdoneTxt&&S.fdoneTxt[f.id]||'Read.')+'</div><button class="btn s" type="button" data-act="undismiss" data-id="'+f.id+'">'+(f.dismissed?'Bring back':'Mark unread')+'</button></div>'})}
     h+='</div>';
     var notes=S.pain.filter(function(p){return p.note||p.trig}).slice(-5).reverse();
     if(notes.length){h+='<h2>Your pain notes</h2><div class="card"><div class="sets">';
@@ -3262,8 +3270,11 @@ var INFO={
     else if(a==='mslog'){var mr={d:today()},any=false;['arm','chest','sh','waist'].forEach(function(k){var v=parseFloat($('ms-'+k).value);if(v>0){mr[k]=v;any=true}});
       if(any){S.meas=S.meas||[];if(S.meas.length&&S.meas[S.meas.length-1].d===mr.d)S.meas[S.meas.length-1]=mr;else S.meas.push(mr)}}
     else if(a==='bwlog'){var w=parseFloat($('bwin').value),cur=(S.bw||[]).filter(function(x){return x.d===today()})[0];if(w>0&&!(cur&&Math.abs(cur.w-w)<0.05))addWeight(today(),w,'manual');U.bwmsg=w>0?(cur&&Math.abs(cur.w-w)<0.05?'Already logged for today.':'Logged '+w+' kg for today.'):''}
-    else if(a==='dismiss'){S.dismiss[d.id]=true}
-    else if(a==='undismiss'){delete S.dismiss[d.id]}
+    else if(a==='dismiss'){S.dismiss[d.id]=true;S.fdoneTxt=S.fdoneTxt||{};S.fdoneTxt[d.id]=d.rm?'Removed the add-on.':'Read on '+fmtD(today(),true)+'.'}
+    else if(a==='fdo'){var ah2=A.ahead[d.k];if(ah2){S.undo={k:d.k,from:S.tm[d.k],to:ah2.suggest};S.tm[d.k]=ah2.suggest;U.undoShow=true;U.msg=Rules.NAMES[d.k]+' training max raised to '+fmt(ah2.suggest)+' kg.';S.dismiss[d.id]=true;S.fdoneTxt=S.fdoneTxt||{};S.fdoneTxt[d.id]='Changed on '+fmtD(today(),true)+': training max raised to '+fmt(ah2.suggest)+' kg.'}}
+    else if(a==='fdone'){U.fdone=!U.fdone}
+    else if(a==='undismiss'){delete S.dismiss[d.id];if(S.fread)delete S.fread[d.id]}
+    else if(a==='fread'){S.fread=S.fread||{};S.fread[d.id]=today();S.fdoneTxt=S.fdoneTxt||{};S.fdoneTxt[d.id]=(/^ad|pull|add/i.test(d.id)?'Kept':'Read')+' on '+fmtD(today(),true)+'.'}
     else if(a==='fb'){lg.fb=lg.fb||{};var fv=+d.v;lg.fb[d.k]=lg.fb[d.k]===fv?null:fv;lg.fb.t=Date.now()}
     else if(a==='hrcon'){hrConnect();return}
     else if(a==='hgo'){hangGo(d.id,+d.i);if(lg){touch(lg);save()}return}
