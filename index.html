@@ -768,7 +768,7 @@ var INFO={
 </script>
 <script>
 (function(){
-  var KEY='iron-mat-v1',VERSION='6.1.1 (2 Dec 2026)';
+  var KEY='iron-mat-v1',VERSION='6.1.2 (3 Dec 2026)';
   var LIFTS=[
     {k:'press',n:'Overhead Press',up:true},{k:'dead',n:'Deadlift',up:false},
     {k:'bench',n:'Bench Press',up:true},{k:'squat',n:'Squat',up:false}
@@ -2535,6 +2535,7 @@ var INFO={
       if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
     });
     var hiF=A?A.findings.filter(function(f){return f.sev==='high'&&!f.dismissed&&!(S.fread||{})[f.id]&&!(S.cycle===1&&/^ahead-/.test(f.id))}).map(function(f){return f.id||f.title}):[];
+    if((v==='review'||v==='reports')&&S.reviewDue){S.reviewDue=false;setTimeout(save,0)}
     if(v==='review'&&hiF.some(function(x){return (S.revSeen||[]).indexOf(x)<0})){S.revSeen=hiF;setTimeout(save,0)}
     $('revdot').hidden=!(A&&(S.reviewDue||hiF.some(function(x){return (S.revSeen||[]).indexOf(x)<0})));
     $('repdot').hidden=!(S.reports||[]).some(function(r){return !r.seen});
@@ -2606,7 +2607,7 @@ var INFO={
     if(adds.length)h+='<div class="banner">Your review added '+adds.map(function(d){return '<b>'+esc(EX[A.addons[d]].n)+'</b> on '+dayNo(d)}).join(' and ')+'.</div>';
     var sw=Object.keys(S.subs).filter(function(k){return EX[S.subs[k]]});
     if(sw.length)h+='<div class="banner">Swapped for pain: '+sw.map(function(k){return esc(k.indexOf('main-')===0?Rules.NAMES[k.slice(5)]:EX[k]?EX[k].n:k)+' → <b>'+esc(EX[S.subs[k]].n)+'</b>'}).join('; ')+'.</div>';
-    if(S.reviewDue)h+='<div class="banner">A week is done. <button type="button" class="btn s" data-act="tab" data-v="review">Open your review</button></div>';
+    if(S.reviewDue)h+='<div class="banner">Last week is done. A weekly report will sum it up. <button type="button" class="btn s" data-act="tab" data-v="reports">Open Reports</button></div>';
     h+='<h2>This week</h2><div class="stack">';
     var next=null,all=true;
     DAYS.forEach(function(d){var st=dayState(d);if(st==='open'){all=false;if(!next)next=d.id}});
