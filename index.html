@@ -768,7 +768,7 @@ var INFO={
 </script>
 <script>
 (function(){
-  var KEY='iron-mat-v1',VERSION='6.1.2 (3 Dec 2026)';
+  var KEY='iron-mat-v1',VERSION='6.1.3 (5 Dec 2026)';
   var LIFTS=[
     {k:'press',n:'Overhead Press',up:true},{k:'dead',n:'Deadlift',up:false},
     {k:'bench',n:'Bench Press',up:true},{k:'squat',n:'Squat',up:false}
@@ -822,6 +822,7 @@ var INFO={
       if(!S.gaSeed1){if(!S.goalsA)S.goalsA={date:'2027-04-01',start:'2026-12-01',items:{bw:{to:102,from:109},squat:{to:115,from:78},bench:{to:100,from:87},dead:{to:145,from:91},press:{to:65,from:null}}};S.gaSeed1=1;chg=true}
       if(S.goalsA)Object.keys(S.goalsA.items).forEach(function(k){var it=S.goalsA.items[k];if(it.from==null){var c0=gaCur(k);if(c0){it.from=Math.round(c0*10)/10;chg=true}}});
       if(!S.dlMode){S.dlMode='auto';chg=true}
+      if(!S.phFix1){(S.photos||[]).forEach(function(x){if(x.d==='2026-12-05'&&x.files){['front','side'].forEach(function(k){delete x.files[k]})}});S.phFix1=1;chg=true}
       if(!S.spSeed1){var sp=S.cardio&&S.cardio['1-0-d5-sprint'];if(sp&&sp.d==='2026-12-02'&&sp.rounds==null){sp.rounds=10;sp.on=10;sp.off=40}S.spSeed1=1;chg=true}
       if(chg)save()}catch(e){}
     loadProfile();
@@ -1316,29 +1317,45 @@ var INFO={
     (S.photos||[]).slice().reverse().forEach(function(p){var f=p.fb||{};
       h+='<div class="card" style="margin-top:10px"><div class="row"><b>'+fmtD(p.d)+'</b><span class="note" style="margin:0">'+(p.bw?p.bw+' kg (7-day average)':'')+'</span></div>'+
         (f.summary?'<p style="margin:6px 0 0">'+esc(f.summary)+'</p>':'')+['muscle','fat','posture','changes','focus'].filter(function(k){return f[k]}).map(function(k){return '<div class="note" style="color:var(--ink)"><b>'+{muscle:'Muscle',fat:'Fat loss',posture:'Posture',changes:'Since last time',focus:'Focus next'}[k]+':</b> '+esc(f[k])+'</div>'}).join('')+
-        '<div style="margin-top:6px"><button type="button" class="linkb" data-act="phshow" data-id="'+p.id+'">'+(PH.show[p.id]?'Hide photos':'Show photos')+'</button></div>'+
+        '<div class="note" style="margin:4px 0 0">'+POSES.filter(function(q){return p.files[q[0]]}).map(function(q){return q[1]}).join(', ')+(p.d===today()?' · add more above and they join this set':'')+'</div>'+
+        '<div class="row" style="gap:12px;margin-top:6px;justify-content:flex-start"><button type="button" class="linkb" data-act="phshow" data-id="'+p.id+'">'+(PH.show[p.id]?'Hide photos':'Show photos')+'</button>'+(!f.summary&&!PH.busy?'<button type="button" class="linkb" data-act="phrev" data-id="'+p.id+'">Get feedback</button>':'')+'</div>'+
         (PH.show[p.id]&&PH.show[p.id]!=='loading'?'<div class="row" style="gap:6px;margin-top:6px">'+PH.show[p.id].map(function(b){return '<img alt="" src="data:image/jpeg;base64,'+b+'" style="width:30%;border-radius:8px">'}).join('')+'</div>':PH.show[p.id]==='loading'?'<div class="note">Loading…</div>':'')+'</div>'});
     return h;
   }
   function ghImg(path){return ghReq('GET',null,path).then(function(j){return j&&j.content?j.content.replace(/\s/g,''):null},function(){return null})}
   function onPPhoto(input){var pose=input.dataset.pphoto,file=input.files&&input.files[0];if(!file)return;input.value='';shrink(file,1100).then(function(b){PH.draft[pose]=b;V()},function(){PH.msg='Could not open that photo.';V()})}
+  function ghPutRetry(path,content,msg,tries){
+    // one file at a time; GitHub refuses overlapping writes to a repo (409), so wait and try again
+    tries=tries||0;return ghReq('GET',null,path).then(function(c){return ghReq('PUT',{message:msg,content:content,sha:c&&c.sha||undefined},path)},function(){return ghReq('PUT',{message:msg,content:content},path)})
+      .catch(function(e){if(tries<3)return new Promise(function(r){setTimeout(r,1500*(tries+1))}).then(function(){return ghPutRetry(path,content,msg,tries+1)});throw e});
+  }
   function phSave(){
     if(PH.busy)return;var poses=POSES.map(function(p){return p[0]}).filter(function(k){return PH.draft[k]});if(!poses.length)return;
     PH.busy=true;PH.msg='Saving your photos privately…';V();
-    var id='p'+Date.now().toString(36),d=today(),files={},prev=(S.photos||[]).slice(-1)[0],first=(S.photos||[])[0];
-    Promise.all(poses.map(function(k){var path='photos/'+d+'-'+k+'-'+id+'.jpg';files[k]=path;return ghReq('GET',null,path).then(function(c){return ghReq('PUT',{message:'Progress photo '+d,content:PH.draft[k],sha:c&&c.sha||undefined},path)})}))
-    .then(function(){PH.msg='Saved. Claude is reviewing them (about a minute)…';V();
-      var older=[];if(first&&first.files)older.push(['first',first]);if(prev&&prev.files&&(!first||prev.id!==first.id))older.push(['previous',prev]);
-      return Promise.all(older.map(function(o){return Promise.all(['front','side'].filter(function(k){return o[1].files[k]}).map(function(k){return ghImg(o[1].files[k]).then(function(b){return b?{b64:b,label:o[0]+' set, '+fmtD(o[1].d)+', '+k}:null})}))})).then(function(r){return [].concat.apply([],r).filter(Boolean)});
-    }).then(function(old){
-      var imgs=poses.map(function(k){return {b64:PH.draft[k],label:'today '+fmtD(d)+', '+k}}).concat(old);
-      var M=(S.meas||[]).slice(-3),ctx=['Athlete: 195 cm man, lifting 5 days a week and doing jiu-jitsu most days, losing fat toward '+(S.goalsA&&S.goalsA.items.bw?S.goalsA.items.bw.to:100)+' kg while trying to grow arms, chest and shoulders.',
-        'Bodyweight 7-day average now '+bwCurrent()+' kg'+(prev&&prev.bw?', '+prev.bw+' kg at the previous photos ('+fmtD(prev.d)+')':'')+(first&&first.bw&&first!==prev?', '+first.bw+' kg at the first photos ('+fmtD(first.d)+')':'')+'.',
+    var d=today(),L=S.photos=S.photos||[],set=L.filter(function(x){return x.d===d})[0];
+    if(!set){set={id:'p'+Date.now().toString(36),d:d,files:{},bw:bwCurrent(),fb:{},t:Date.now()};L.push(set)}
+    var failed=[],chain=Promise.resolve();
+    poses.forEach(function(k){chain=chain.then(function(){var path='photos/'+d+'-'+k+'-'+set.id+'.jpg';PH.msg='Saving '+k+' photo…';V();
+      return ghPutRetry(path,PH.draft[k],'Progress photo '+d).then(function(){set.files[k]=path;set.cache=set.cache||{};delete PH.draft[k]},function(){failed.push(k)})})});
+    chain.then(function(){set.bw=bwCurrent();save();
+      if(failed.length){PH.busy=false;PH.msg='Could not save the '+failed.join(' and ')+' photo'+(failed.length>1?'s':'')+'. Check your connection and tap Save again (the others are saved).';V();return}
+      phReview(set.id);
+    });
+  }
+  function phReview(id){
+    var set=(S.photos||[]).filter(function(x){return x.id===id})[0];if(!set)return;var L=S.photos,i=L.indexOf(set),prev=i>0?L[i-1]:null,first=L[0]!==set?L[0]:null;
+    PH.busy=true;PH.msg='Claude is reviewing your photos (about a minute)…';V();
+    var cur=POSES.map(function(p){return p[0]}).filter(function(k){return set.files[k]});
+    Promise.all(cur.map(function(k){return ghImg(set.files[k]).then(function(b){return b?{b64:b,label:'today '+fmtD(set.d)+', '+k}:null})})).then(function(now){
+      var older=[];if(first&&first.files)older.push(['first',first]);if(prev&&prev.files&&prev!==first)older.push(['previous',prev]);
+      return Promise.all(older.map(function(o){return Promise.all(['front','side'].filter(function(k){return o[1].files[k]}).map(function(k){return ghImg(o[1].files[k]).then(function(b){return b?{b64:b,label:o[0]+' set, '+fmtD(o[1].d)+', '+k}:null})}))})).then(function(r){return now.concat([].concat.apply([],r)).filter(Boolean)});
+    }).then(function(imgs){
+      if(!imgs.length)throw {msg:'no photos could be loaded from your backup'};
+      var M=(S.meas||[]).slice(-3),ctx=['Athlete: 195 cm man, lifting 5 days a week and doing jiu-jitsu most days, losing fat while trying to grow arms, chest and shoulders.',
+        'Bodyweight 7-day average '+(set.bw||bwCurrent())+' kg'+(prev&&prev.bw?', '+prev.bw+' kg at the previous photos ('+fmtD(prev.d)+')':'')+(first&&first.bw?', '+first.bw+' kg at the first photos ('+fmtD(first.d)+')':'')+'.',
         M.length?'Tape measurements: '+M.map(function(m){return fmtD(m.d,true)+' arm '+(m.arm||'-')+', chest '+(m.chest||'-')+', shoulders '+(m.sh||'-')+', waist '+(m.waist||'-')+' cm'}).join('; ')+'.':'No tape measurements yet.'].join(' ');
       return srv('/photos/review',{images:imgs,context:ctx});
-    }).then(function(j){
-      S.photos=S.photos||[];S.photos.push({id:id,d:d,files:files,bw:bwCurrent(),fb:j||{},t:Date.now()});PH.draft={};PH.msg='';save();
-    },function(e){S.photos=S.photos||[];if(Object.keys(files).length&&!(S.photos.some(function(p){return p.id===id})))S.photos.push({id:id,d:d,files:files,bw:bwCurrent(),fb:{},t:Date.now()});PH.draft={};PH.msg='Photos saved, but the review failed: '+(e&&e.msg?e.msg:srvErr(e,'Claude'))+'. Ask again later from a report.';save()})
+    }).then(function(j){set.fb=j||{};PH.msg='';save()},function(e){PH.msg='The review failed: '+(e&&e.msg?e.msg:srvErr(e,'Claude'))+'. Your photos are saved; tap Get feedback to try again.'})
     .then(function(){PH.busy=false;V()});
   }
   function phShow(id){var p=(S.photos||[]).filter(function(x){return x.id===id})[0];if(!p)return;if(PH.show[id]){delete PH.show[id];V();return}PH.show[id]='loading';V();
@@ -3262,6 +3279,7 @@ var INFO={
     else if(a==='fdsave'){var fdd=$('fd-d').value||today(),kk=parseFloat($('fd-k').value),pp=parseFloat($('fd-p').value);S.food=S.food||{};if(kk>0)S.food[fdd]={kcal:Math.round(kk),p:pp>0?Math.round(pp):null,src:'manual'};else delete S.food[fdd];U.fmsg=kk>0?'Saved '+fmtD(fdd)+'.':'Removed '+fmtD(fdd)+'.'}
     else if(a==='phsave'){phSave();return}
     else if(a==='phshow'){phShow(d.id);return}
+    else if(a==='phrev'){phReview(d.id);return}
     else if(a==='plan'){U.view='next';U.nc={};S.reviewDue=true}
     else if(a==='nc'){U.nc[d.k]=d.m}
     else if(a==='startcycle'){LIFTS.forEach(function(L){S.tm[L.k]=newTm(L.k,U.nc[L.k]||'add')});S.cycle++;S.week=0;U.view='today';setTimeout(function(){ghBackup(true)},500)}
