@@ -768,7 +768,7 @@ var INFO={
 </script>
 <script>
 (function(){
-  var KEY='iron-mat-v1',VERSION='6.1.3 (5 Dec 2026)';
+  var KEY='iron-mat-v1',VERSION='6.1.4 (6 Dec 2026)';
   var LIFTS=[
     {k:'press',n:'Overhead Press',up:true},{k:'dead',n:'Deadlift',up:false},
     {k:'bench',n:'Bench Press',up:true},{k:'squat',n:'Squat',up:false}
@@ -1168,7 +1168,7 @@ var INFO={
   function gaRate(k){
     // recent rate per week over the last 6 weeks (bodyweight leaves out unusual days)
     var pts=k==='bw'?bwClean().map(function(x){return {d:x.d,v:+x.w}}):S.hist.filter(function(h){return h.lift===k&&h.e}).map(function(h){return {d:h.d,v:h.e}});
-    pts=pts.filter(function(p){return p.d>=addDays(today(),-42)});var sl=slopePerDay(pts);return sl==null?null:Math.round(sl*7*100)/100;
+    pts=pts.filter(function(p){return p.d>=addDays(today(),-42)});if(pts.length<3||daysBetween(pts[0].d,pts[pts.length-1].d)<21)return null;var sl=slopePerDay(pts);return sl==null?null:Math.round(sl*7*100)/100;
   }
   function aprilStatus(){
     var G=S.goalsA;if(!G||!G.date)return null;var t=today(),total=Math.max(1,daysBetween(G.start,G.date)),el=Math.max(0,daysBetween(G.start,t)),left=daysBetween(t,G.date);
@@ -3037,8 +3037,12 @@ var INFO={
     var hi=hrInsights();
     var sc=scorecards(),pt=painTimeline(),lr=loadRatio(),ef=z2eff(),sp=sleepPerf();
     var vh=volHistory(),vc=vh.length?vh[vh.length-1]:null,vp=vh.length>1?vh[vh.length-2]:null;
-    var volH='<h2>Training volume</h2><div class="card">'+(vc?'<div class="row"><b>This week: '+fmtKg(vc.total)+'</b><span class="note" style="margin:0">'+vc.n+' sessions'+(vp&&vp.total?' · '+(vc.total>=vp.total?'+':'')+Math.round((vc.total-vp.total)/vp.total*100)+'% on last week':'')+'</span></div>'+
-      (vh.length>=2?line(vh.map(function(x){return x.total}),null,'kg','Weekly volume'):'<div class="note">A weekly chart appears after your second week.</div>')+'<div class="note">Deload weeks are meant to drop. Main-lift working sets this week: '+fmtKg(vc.work)+'.</div>':'<div class="note" style="margin:0">Appears after your first finished session.</div>')+'</div>';
+    // compare like with like: the same programme days done so far, not a part week against a full one
+    var sameDays=function(c,w,ids){var t=0;ids.forEach(function(id){var lg=S.logs[c+'-'+w+'-'+id];if(lg&&lg.done&&!lg.skipped)t+=(lg.vol||volOf(dayById(id),lg)).total});return t};
+    var doneIds=vc?DAYS.filter(function(d){var lg=S.logs[vc.c+'-'+vc.w+'-'+d.id];return lg&&lg.done&&!lg.skipped}).map(function(d){return d.id}):[],vpSame=vp?sameDays(vp.c,vp.w,doneIds):0,partial=vc&&vc.n<DAYS.length;
+    var volH='<h2>Training volume</h2><div class="card">'+(vc?'<div class="row"><b>Programme week '+(vc.w+1)+(partial?' so far':'')+': '+fmtKg(vc.total)+'</b><span class="note" style="margin:0">'+vc.n+' of '+DAYS.length+' sessions'+(vpSame?' · '+(vc.total>=vpSame?'+':'')+Math.round((vc.total-vpSame)/vpSame*100)+'% on the same days last week':'')+'</span></div>'+
+      '<div class="note" style="margin-top:2px">Programme weeks run from Day 1 to Day 5, not Monday to Sunday, so they can differ from the calendar above.</div>'+
+      (vh.length>=2?line(vh.map(function(x){return x.total}),null,'kg','Weekly volume'):'<div class="note">A weekly chart appears after your second week.</div>')+'<div class="note">'+(vc.w===3||(vp&&vp.w===3)?'Deload weeks are meant to drop. ':'')+'Main-lift working sets this week: '+fmtKg(vc.work)+'.'+(partial&&vh.length>=2?' The last point is a part week.':'')+'</div>':'<div class="note" style="margin:0">Appears after your first finished session.</div>')+'</div>';
     var ins=(S.goalsA?'<h2>April goals</h2><div class="card">'+aprilCard()+'</div>':'')+volH+'<h2>Goals</h2><div class="card">'+goalsCard()+'</div>'+(sc.length?'<h2>Scorecard</h2><div class="card">'+scoreTable(sc)+'</div>':'')+
       '<h2>Load and recovery</h2><div class="card"><div class="note" style="margin:0">'+(lr?'Last 7 days of WHOOP strain: '+lr.acute+', against your usual week of '+lr.chronic+' ('+lr.ratio+'×). '+(lr.ratio>1.5?'A big jump: injury risk rises, so ease off.':lr.ratio>1.25?'Higher than usual; watch recovery.':lr.ratio<0.8?'A light week.':'In your normal range.'):'Needs about 10 days of WHOOP strain.')+'</div>'+
       (sp.ok?'<div class="note">On good sleep or recovery days you beat the last-set target by '+sp.g+' reps on average; on poor days by '+sp.b+' ('+sp.ng+' and '+sp.nb+' sessions).</div>':'<div class="note">Sleep against performance: needs 3 sessions on good and 3 on poor recovery days (so far '+sp.g+' and '+sp.b+').</div>')+
