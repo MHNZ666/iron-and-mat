@@ -768,7 +768,7 @@ var INFO={
 </script>
 <script>
 (function(){
-  var KEY='iron-mat-v1',VERSION='6.1.4 (6 Dec 2026)';
+  var KEY='iron-mat-v1',VERSION='6.1.5 (6 Dec 2026)';
   var LIFTS=[
     {k:'press',n:'Overhead Press',up:true},{k:'dead',n:'Deadlift',up:false},
     {k:'bench',n:'Bench Press',up:true},{k:'squat',n:'Squat',up:false}
@@ -2784,7 +2784,8 @@ var INFO={
     if(S.remote&&!S.reports.some(function(x){return x.kind==='weekly'})){addReport(normReport({date:S.remote.date,text:S.remote.text,changes:S.remote.notes,tm:S.remote.tm,subs:S.remote.subs},'weekly'));ch=true}
     if(S.claude&&S.claude.text&&!S.reports.some(function(x){return x.kind==='instant'})){var rp=normReport({text:S.claude.text,date:ymdOf(S.claude.t||Date.now())},'instant');rp.t=S.claude.t||rp.t;S.reports.push(rp);ch=true}
     if(ch){save();V()}}
-  function periodRange(per){var t=today();return per==='today'?{from:t,to:t,label:'Today, '+fmtD(t)}:per==='month'?{from:t.slice(0,8)+'01',to:t,label:'This month, '+rangeLbl(t.slice(0,8)+'01',t)}:{from:mondayOf(t),to:t,label:'This week, '+rangeLbl(mondayOf(t),t)}}
+  function firstDay(){var ds=doneLogs().map(function(x){return logDate(x.l)}).filter(Boolean).sort();return ds[0]||today()}
+  function periodRange(per){var t=today();if(per==='all'){var f0=firstDay();return {from:f0,to:t,label:'All time, '+rangeLbl(f0,t)+' ('+(daysBetween(f0,t)+1)+' days)'}}return per==='today'?{from:t,to:t,label:'Today, '+fmtD(t)}:per==='month'?{from:t.slice(0,8)+'01',to:t,label:'This month, '+rangeLbl(t.slice(0,8)+'01',t)}:{from:mondayOf(t),to:t,label:'This week, '+rangeLbl(mondayOf(t),t)}}
   function strip(h){return String(h||'').replace(/<[^>]+>/g,'')}
   function periodData(from,to){
     var L=[],inR=function(d){return d&&d>=from&&d<=to};
@@ -2834,7 +2835,7 @@ var INFO={
     var mx=S.whoop&&S.whoop.maxhr||190,pr=periodRange(per),prev=(S.reports||[]).slice().sort(function(a,b){return b.t-a.t})[0];
     var r5=readiness(),sc=scorecards(),lr=loadRatio(),sp=sleepPerf(),pt=painTimeline(),gl=GOALS.map(function(G){var s=goalStatus(G.k);return s&&s.cur!=null?G.n+' '+s.cur+' toward '+s.to+(G.u?' '+G.u:'')+' ('+s.pct+'%'+(s.rate!=null?', '+s.rate+' a week':'')+(s.eta?', projected '+s.eta:', not moving toward it')+')':null}).filter(Boolean);
     var secs=per==='today'?'"Summary", "Sleep and recovery", "Readiness", "Today\'s training", "Body, weight and health", "Next 24 hours"':'"Summary", "April progress", "Readiness", "Follow-up", "Strength", "Muscle growth", "Balance and weak points", "Conditioning", "Recovery and load", "Health and bloodwork", "Joints and pain", "Goals", "Next week"';
-    var extra=([]).concat(['In "April progress" (week and month reports): the weekly average weight and each lift\'s estimated max against its April target, days left, and ahead / on track / behind. If behind, give specific advice: for weight (calories, weekends, steps, tracking), for a stalled lift (technique, volume, recovery, deload). Refer to days by weekday and date, e.g. Tue 1 Dec.']).concat(['REPORT PERIOD: '+pr.label+'. Report on what happened in this period only; use earlier data purely for comparison. '+(per==='today'?'Focus on last night\'s sleep, today\'s recovery and any exercise today. If there was no training today, say so and cover readiness for the next session.':''),
+    var extra=(per==='all'?['ALL-TIME REPORT: cover everything since the first workout. Focus on trends: first versus latest for each lift\'s estimated max, bodyweight (weekly averages), measurements, photos, conditioning and recovery; consistency (sessions done vs planned, mat days); what has clearly worked, what has not, and the biggest levers for the next 4 weeks. In "Next week", plan the next 4 weeks instead.']:[]).concat(['In "April progress" (week and month reports): the weekly average weight and each lift\'s estimated max against its April target, days left, and ahead / on track / behind. If behind, give specific advice: for weight (calories, weekends, steps, tracking), for a stalled lift (technique, volume, recovery, deload). Refer to days by weekday and date, e.g. Tue 1 Dec.']).concat(['REPORT PERIOD: '+pr.label+'. Report on what happened in this period only; use earlier data purely for comparison. '+(per==='today'?'Focus on last night\'s sleep, today\'s recovery and any exercise today. If there was no training today, say so and cover readiness for the next session.':''),
       'Data for this period:'].concat(periodData(pr.from,pr.to)).concat([
       'Readiness today: '+(r5?r5.score+'/100 ('+r5.label+'; '+r5.parts.map(function(x){return x.n+' '+Math.round(x.v)}).join(', ')+')':'no WHOOP recovery yet')+'.',
       'Scorecard (now / change vs 1 week / vs 4 weeks / vs the starting point on '+baseDate()+'): '+sc.map(function(r){var c=function(i){return r.v[i]!=null?' / '+(Math.round((r.v[0]-r.v[i])*100)/100):' / -'};return r.n+' '+r.v[0]+c(1)+c(2)+c(3)}).join('; ')+'. In Strength, compare each lift with this starting point as well as with recent weeks.',
@@ -2877,7 +2878,7 @@ var INFO={
     var pr=periodRange(per),card=snapshot5(per),p=reportPrompt(per),done=function(text,stop){var j0=parseJSON(text),j=findReport(j0)||rescueReport(text);if(j&&!j.sections&&j.summary)j.sections=[{h:'Summary',t:String(j.summary)}];rp=normReport(j||{text:String(text||'').replace(/^[\s\S]*?\{/,'{')},'instant');if(!j)rp.title='Training report';if(stop==='max_tokens')rp.cut=true;rp.raw=String(text||'').slice(0,30000);if(rp.sections.length)(S.labs||[]).forEach(function(t){if(!t.disc)t.disc=rp.date});if(!rp.sections.length&&!rp.text)rp.text=rp.raw?rp.raw.replace(/[{}\[\]"]/g,' ').replace(/\s+/g,' ').trim().slice(0,8000):'The report came back empty. Tap Create a report now to try again.';rp.per=per;rp.range=pr.label;rp.card=card;addReport(rp);U.ropen=rp.id;rp.seen=true;U.rbusy=false;save();V()},
       fail=function(msg){U.rbusy=false;U.rerr=msg;V()};
     if(inClaude()){window.claude.use('sample').then(function(sample){if(!sample)throw {code:'not_granted'};return sample(p,{modelTier:'complex',cache:false})}).then(function(r){done(r.text)},function(e){fail(e&&e.code==='rate_limited'?'Claude is busy. Try again in a few minutes.':'The report did not finish. Try again.')});return}
-    srvReport({prompt:p,max_tokens:per==='today'?12000:16000}).then(function(j){done(j.text,j.stop)},function(e){fail(e&&e.status===501?'Reports need the Anthropic key on your server.':e&&e.status&&e.msg?'The report could not be written: '+e.msg:srvErr(e,'Claude'))});
+    srvReport({prompt:p,max_tokens:per==='today'?12000:per==='all'?24000:16000}).then(function(j){done(j.text,j.stop)},function(e){fail(e&&e.status===501?'Reports need the Anthropic key on your server.':e&&e.status&&e.msg?'The report could not be written: '+e.msg:srvErr(e,'Claude'))});
   }
   function applyR(r,type,k){
     if(type==='tm'){var v=Core.rnd(+r.tm[k],inc(),'near'),cur=+S.tm[k];if(v>0&&cur&&Math.abs(v-cur)/cur<=0.15){S.tm[k]=v;r.applied['tm-'+k]=true}}
@@ -2885,7 +2886,7 @@ var INFO={
     else if(type==='tgt'){Object.keys(r.targets).forEach(function(m){S.ctarget[m]=Object.assign({t:Date.now(),from:r.date},r.targets[m])});r.applied.tgt=true}
   }
   function pickModal(){
-    var t=today(),opts=[['today','Today','Last night\'s sleep, today\'s recovery and any training today.'],['week','This week','Monday '+mondayOf(t).slice(5)+' to today.'],['month','This month','1 '+new Date(t+'T12:00:00').toLocaleDateString('en-AU',{month:'long'})+' to today.']];
+    var t=today(),opts=[['today','Today','Last night\'s sleep, today\'s recovery and any training today.'],['week','This week','Monday '+mondayOf(t).slice(5)+' to today.'],['month','This month','1 '+new Date(t+'T12:00:00').toLocaleDateString('en-AU',{month:'long'})+' to today.'],['all','All time','Since your first workout, '+fmtD(firstDay(),true)+'.']];
     return '<div class="modal" data-act="rpbg"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="rpt"><div class="row"><b id="rpt" style="font:700 24px var(--display);text-transform:uppercase">Report on</b><button type="button" class="btn s" data-act="rpclose">Close</button></div><div class="stack" style="margin-top:12px">'+
       opts.map(function(o){return '<button class="btn w" type="button" data-act="rper" data-v="'+o[0]+'" style="text-align:left;padding:12px 14px"><b>'+o[1]+'</b><br><span class="note" style="margin:0">'+o[2]+'</span></button>'}).join('')+'</div></div></div>';
   }
