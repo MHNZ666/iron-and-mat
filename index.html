@@ -768,7 +768,7 @@ var INFO={
 </script>
 <script>
 (function(){
-  var KEY='iron-mat-v1',VERSION='6.1.6 (6 Dec 2026)';
+  var KEY='iron-mat-v1',VERSION='6.1.7 (6 Dec 2026)';
   var LIFTS=[
     {k:'press',n:'Overhead Press',up:true},{k:'dead',n:'Deadlift',up:false},
     {k:'bench',n:'Bench Press',up:true},{k:'squat',n:'Squat',up:false}
@@ -2209,10 +2209,10 @@ var INFO={
           else if(ev.type==='message_delta'&&ev.delta&&ev.delta.stop_reason)stop=ev.delta.stop_reason;
           else if(ev.type==='error')err=(ev.error&&ev.error.message)||'stream error'});
         if(!text.trim()&&err)throw {status:502,msg:err};
-        return {text:text,stop:stop||(t.indexOf('message_stop')<0?'max_tokens':'')}});
+        return {text:text,stop:stop||(t.indexOf('message_stop')<0?'dropped':'')}});
       return r.text().then(function(t){var k=t.lastIndexOf('\u0000'),tail=k>=0?t.slice(k+1):'',text=k>=0?t.slice(0,k):t;
         if(/^ERROR:/.test(tail)&&!text.trim())throw {status:502,msg:tail.slice(6)};
-        return {text:text,stop:/^STOP:/.test(tail)?tail.slice(5).trim():(k<0?'max_tokens':'')}});
+        return {text:text,stop:/^STOP:/.test(tail)?tail.slice(5).trim():(k<0?'dropped':'')}});
     });
   }
   function whConnect(){
@@ -2774,7 +2774,7 @@ var INFO={
     var secs=raw.slice(0,14).map(function(s){return {h:String(s&&(s.h||s.heading||s.title||s.name)||'').slice(0,60),t:String(s&&(s.t||s.text||s.body||s.content)||'').slice(0,3000)}}).filter(function(s){return s.t});
     return {id:(kind==='weekly'?'w':'i')+(r.date||'')+'-'+Date.now().toString(36),t:Date.now(),date:String(r.date||today()),kind:kind,title:String(r.title||(kind==='weekly'?'Weekly review':'Training report')).slice(0,160),
       text:String(r.text||'').slice(0,8000),sections:secs,changes:Array.isArray(r.changes)?r.changes.slice(0,8).map(function(x){return String(x).slice(0,300)}):[],
-      tm:r.tm&&typeof r.tm==='object'?r.tm:{},cut:!!r.cut,raw:r.raw?String(r.raw).slice(0,30000):'',subs:cleanSubs(r.subs),targets:cleanTargets(r.targets),applied:{},seen:false,basedOn:String(r.basedOn||'')}
+      tm:r.tm&&typeof r.tm==='object'?r.tm:{},cut:!!r.cut,dropped:!!r.dropped,raw:r.raw?String(r.raw).slice(0,30000):'',subs:cleanSubs(r.subs),targets:cleanTargets(r.targets),applied:{},seen:false,basedOn:String(r.basedOn||'')}
   }
   function addReport(rp){S.reports=S.reports||[];if(rp.kind==='weekly'&&S.reports.some(function(x){return x.kind==='weekly'&&x.date===rp.date&&(x.text===rp.text||x.basedOn&&x.basedOn===rp.basedOn)}))return;S.reports.push(rp);if(S.reports.length>200)S.reports=S.reports.slice(-200);save()}
   function migrateReports(){var ch=false;S.reports=S.reports||[];
@@ -2875,7 +2875,7 @@ var INFO={
   }
   function runReport(per){
     if(U.rbusy)return;U.rbusy=true;U.rerr='';U.rpick=false;V();
-    var pr=periodRange(per),card=snapshot5(per),p=reportPrompt(per),done=function(text,stop){var j0=parseJSON(text),j=findReport(j0)||rescueReport(text);if(j&&!j.sections&&j.summary)j.sections=[{h:'Summary',t:String(j.summary)}];rp=normReport(j||{text:String(text||'').replace(/^[\s\S]*?\{/,'{')},'instant');if(!j)rp.title='Training report';if(stop==='max_tokens')rp.cut=true;rp.raw=String(text||'').slice(0,30000);if(rp.sections.length)(S.labs||[]).forEach(function(t){if(!t.disc)t.disc=rp.date});if(!rp.sections.length&&!rp.text)rp.text=rp.raw?rp.raw.replace(/[{}\[\]"]/g,' ').replace(/\s+/g,' ').trim().slice(0,8000):'The report came back empty. Tap Create a report now to try again.';rp.per=per;rp.range=pr.label;rp.card=card;addReport(rp);U.ropen=rp.id;rp.seen=true;U.rbusy=false;save();V()},
+    var pr=periodRange(per),card=snapshot5(per),p=reportPrompt(per),done=function(text,stop){var j0=parseJSON(text),j=findReport(j0)||rescueReport(text);if(j&&!j.sections&&j.summary)j.sections=[{h:'Summary',t:String(j.summary)}];rp=normReport(j||{text:String(text||'').replace(/^[\s\S]*?\{/,'{')},'instant');if(!j)rp.title='Training report';if(stop==='max_tokens')rp.cut=true;if(stop==='dropped'){rp.cut=true;rp.dropped=true}rp.raw=String(text||'').slice(0,30000);if(rp.sections.length)(S.labs||[]).forEach(function(t){if(!t.disc)t.disc=rp.date});if(!rp.sections.length&&!rp.text)rp.text=rp.raw?rp.raw.replace(/[{}\[\]"]/g,' ').replace(/\s+/g,' ').trim().slice(0,8000):'The report came back empty. Tap Create a report now to try again.';rp.per=per;rp.range=pr.label;rp.card=card;addReport(rp);U.ropen=rp.id;rp.seen=true;U.rbusy=false;save();V()},
       fail=function(msg){U.rbusy=false;U.rerr=msg;V()};
     if(inClaude()){window.claude.use('sample').then(function(sample){if(!sample)throw {code:'not_granted'};return sample(p,{modelTier:'complex',cache:false})}).then(function(r){done(r.text)},function(e){fail(e&&e.code==='rate_limited'?'Claude is busy. Try again in a few minutes.':'The report did not finish. Try again.')});return}
     srvReport({prompt:p,max_tokens:per==='today'?12000:per==='all'?24000:16000}).then(function(j){done(j.text,j.stop)},function(e){fail(e&&e.status===501?'Reports need the Anthropic key on your server.':e&&e.status&&e.msg?'The report could not be written: '+e.msg:srvErr(e,'Claude'))});
@@ -2901,7 +2901,7 @@ var INFO={
       h+='<div class="card rep"'+(r.seen?'':' style="border-color:var(--sig)"')+'><button type="button" class="rh" data-act="ropen" data-id="'+r.id+'" style="border:0;background:none;padding:0;width:100%;text-align:left;color:inherit" aria-expanded="'+open+'"><span><span class="note" style="margin:0">'+new Date(r.t).toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short',year:'numeric'})+'</span><h3>'+esc(r.title)+'</h3></span><span class="kind'+(r.kind==='weekly'?' weekly':'')+'">'+(r.kind==='weekly'?'Weekly':'On demand')+'</span></button>';
       if(!open){h+='<div class="note">'+esc(first)+(first.length>=140?'…':'')+'</div></div>';return}
       if(r.range)h+='<div class="note" style="margin:6px 0 0">'+esc(r.range)+'</div>';
-      if(r.cut)h+='<div class="note" style="color:var(--knee)">This report was cut short, so a section or two may be missing. Creating it again usually works.'+(r.raw?' <button type="button" class="linkb" data-act="rraw">'+(U.rraw===r.id?'Hide':'Show')+' Claude\'s raw reply ('+r.raw.length+' characters)</button>':'')+'</div>'+(U.rraw===r.id?'<pre class="note" style="white-space:pre-wrap;word-break:break-word;max-height:300px;overflow:auto">'+esc(r.raw.slice(0,6000))+'</pre>':'');
+      if(r.cut)h+='<div class="note" style="color:var(--knee)">'+(r.dropped?'The connection dropped while this report was being written, so the end is missing. Create it again on Wi-Fi or a steady signal.':'This report was cut short, so a section or two may be missing. Creating it again usually works.')+(r.raw?' <button type="button" class="linkb" data-act="rraw">'+(U.rraw===r.id?'Hide':'Show')+' Claude\'s raw reply ('+r.raw.length+' characters)</button>':'')+'</div>'+(U.rraw===r.id?'<pre class="note" style="white-space:pre-wrap;word-break:break-word;max-height:300px;overflow:auto">'+esc(r.raw.slice(0,6000))+'</pre>':'');
       var secs2=r.sections.slice(),s0=secs2.length&&/summary/i.test(secs2[0].h)?secs2.shift():null;
       if(s0)h+='<div class="rsec"><h4>'+esc(s0.h)+'</h4><p>'+esc(s0.t)+'</p></div>';
       h+=cardHtml(r.card);
