@@ -768,7 +768,7 @@ var INFO={
 </script>
 <script>
 (function(){
-  var KEY='iron-mat-v1',VERSION='6.1.9 (6 Dec 2026)';
+  var KEY='iron-mat-v1',VERSION='6.2.0 (7 Dec 2026)';
   var LIFTS=[
     {k:'press',n:'Overhead Press',up:true},{k:'dead',n:'Deadlift',up:false},
     {k:'bench',n:'Bench Press',up:true},{k:'squat',n:'Squat',up:false}
@@ -1956,8 +1956,10 @@ var INFO={
   function ctInfo(k){return CT.filter(function(x){return x.k===k})[0]||null}
   function tmIndex(c){
     // treadmill work per heartbeat: estimated oxygen cost of the speed and incline (ACSM equations) divided by average heart rate
-    var sp=num(c.speed),g=(num(c.incline)||0)/100,hr=num(c.hr);if(!sp||!hr)return null;var v=sp*1000/60,run=ctype(c)==='tm_run'||sp>=7.5;
-    var vo2=run?3.5+0.2*v+0.9*v*g:3.5+0.1*v+1.8*v*g;return Math.round(vo2/hr*1000)/10;
+    var sp=num(c.speed),g=(num(c.incline)||0)/100,hr=num(c.hr);if(!sp||!hr)return null;
+    var cost=function(sp,g){var v=sp*1000/60,run=ctype(c)==='tm_run'||sp>=7.5;return run?3.5+0.2*v+0.9*v*g:3.5+0.1*v+1.8*v*g};
+    var vo2=cost(sp,g);if(hasIv(c)){var t=0,o=0;ivFill(c).forEach(function(b){if(b.speed==null)return;t+=b.s;o+=cost(b.speed,(b.incline||0)/100)*b.s});if(t)vo2=o/t}
+    return Math.round(vo2/hr*1000)/10;
   }
   function cHR(c,lg){
     // average heart rate for the cardio: typed, else live heart rate during it, else WHOOP's session average
@@ -1971,7 +1973,8 @@ var INFO={
   function cardioPlan(mode,ty,c,lg){
     // the next session's settings from this one's settings and heart rate
     var info=ctInfo(ty)||{f:'other'},b=band(mode),h=cHR(c,lg),hr=h?(mode==='int'&&h.max?h.max:h.v):null,sp=num(c.speed),inc=num(c.incline),t={},why='',L=b?b[0]+'–'+b[1]:'';
-    var was=info.f==='tm'&&sp!=null?fmt(sp)+' km/h at '+fmt(inc||0)+'%':num(c.w)!=null?fmt(num(c.w))+' W':num(c.lvl)!=null?'level '+fmt(num(c.lvl)):'';
+    if(mode==='int'&&c.ivHard&&num(c.ivHard.speed)!=null){sp=num(c.ivHard.speed);inc=num(c.ivHard.incline)||0}
+    var was=info.f==='tm'&&sp!=null?(mode==='int'&&c.ivHard?'hard blocks at ':'')+fmt(sp)+' km/h at '+fmt(inc||0)+'%':num(c.w)!=null?fmt(num(c.w))+' W':num(c.lvl)!=null?'level '+fmt(num(c.lvl)):'';
     var hrTxt=hr!=null?(mode==='int'?'peak ':'average ')+hr+' bpm'+(h.src==='whoop'?' (WHOOP session average)':''):'';
     if(mode==='sprint')return cardioAdvice(mode,c,lg);
     if(info.f==='tm'&&sp!=null){var walk=ty!=='tm_run'&&sp<7.5;inc=inc||0;
@@ -1984,13 +1987,14 @@ var INFO={
         else{t={speed:sp,incline:inc};why='Last time '+was+' gave '+hrTxt+', right in your '+L+' target. Keep it the same: as you get fitter your heart rate will settle lower, and then the incline goes up.'}}
       else if(b){t=walk&&inc>0?{speed:sp,incline:Math.max(0,inc-1)}:{speed:Math.max(3,Math.round((sp-0.3)*10)/10),incline:inc};why='Last time '+was+' gave '+hrTxt+', above your '+L+' target, so ease off a little.'}
       if(b){t.hrLo=b[0];t.hrHi=b[1]}
+      if(mode==='int')t.blk='hard';
       if(h&&h.D&&h.D.drift!=null&&h.D.drift>5&&mode==='zone2'&&((t.incline||0)>(inc||0)||(t.speed||0)>sp)){t.speed=sp;t.incline=inc;why='Last time '+was+' gave '+hrTxt+', but your heart rate drifted up '+h.D.drift+'% through the session. Keep the same settings until it holds steady (under 5%), then step up.'}
       return {t:t,why:why,have:true};
     }
     var ad=cardioAdvice(mode,Object.assign({},c,{hr:hr!=null?hr:c.hr,machine:''}),lg);if(was&&hrTxt)ad.why='Last time '+was+' gave '+hrTxt+'. '+ad.why;return ad;
   }
-  function planText(t,ty){var info=ctInfo(ty)||{},p=[];if(t.speed!=null)p.push(fmt(t.speed)+' km/h');if(t.incline!=null)p.push(fmt(t.incline)+'% incline');if(t.w!=null)p.push(fmt(t.w)+' W');if(t.lvl!=null)p.push('level '+fmt(t.lvl));
-    return p.join(' at ').replace(' km/h at ',' km/h at ')+(t.hrLo?', heart rate '+t.hrLo+'–'+t.hrHi:'')}
+  function planText(t,ty){var info=ctInfo(ty)||{},p=[];if(t.blk==='hard')p.push('hard blocks');if(t.speed!=null)p.push(fmt(t.speed)+' km/h');if(t.incline!=null)p.push(fmt(t.incline)+'% incline');if(t.w!=null)p.push(fmt(t.w)+' W');if(t.lvl!=null)p.push('level '+fmt(t.lvl));
+    return p.join(' at ').replace('hard blocks at ','hard blocks ')+(t.hrLo?', heart rate '+t.hrLo+'–'+t.hrHi:'')}
   function cardioSetup(d,kind,lg){
     var key=cKey(d,kind),c=S.cardio[key]||{},mode=kind==='sprint'?'sprint':Prog.condMode(S.week)==='intervals'?'int':'zone2';
     var ty=ctype(c)||S.lastCT||'',info=ctInfo(ty),h='<div class="card" style="margin-top:10px"><label class="f">What are you doing?<select data-ctype="'+key+'" style="font-size:16px;padding:10px;border-radius:10px;background:var(--bg);color:var(--ink);border:1px solid var(--line)"><option value="">Choose…</option>'+
@@ -1999,10 +2003,57 @@ var INFO={
       if(prev){var lgp=S.logs[prev.k.split('-').slice(0,3).join('-')],pl=cardioPlan(mode,ty,prev.c,lgp);
         if(pl.have)h+='<div class="nexttgt"><b>Today’s target:</b> '+esc(planText(pl.t,ty))+'. '+esc(pl.why)+(info.f==='tm'||pl.t.lvl!=null||pl.t.w!=null?' <button type="button" class="linkb" data-act="cuse" data-k="'+key+'" data-t="'+esc(JSON.stringify(pl.t))+'">Use these</button>':'')+'</div>'}
       else h+='<div class="note">First '+esc(info.n.toLowerCase())+' session: pick a pace you can hold while breathing through your nose. The app sets targets from here.</div>';
-      if(info.f==='tm')h+='<div class="fields" style="grid-template-columns:1fr 1fr;margin-top:8px">'+cf(key,'speed','Speed km/h',c.speed)+cf(key,'incline','Incline %',c.incline)+'</div><div class="note">Change these if you change the treadmill mid-session; the average is what matters.</div>';
+      if(info.f==='tm'&&(mode==='int'||mode==='sprint'))h+=ivHtml(key,c,mode);
+      else if(info.f==='tm')h+='<div class="fields" style="grid-template-columns:1fr 1fr;margin-top:8px">'+cf(key,'speed','Speed km/h',c.speed)+cf(key,'incline','Incline %',c.incline)+'</div><div class="note">Change these if you change the treadmill mid-session; the average is what matters.</div>';
       else if(info.f==='bike'||info.f==='stairs'||info.f==='row')h+='<div class="fields" style="grid-template-columns:1fr 1fr;margin-top:8px">'+cf(key,'lvl',info.f==='row'?'Damper':'Level / resistance',c.lvl)+'<span></span></div>';
     }
     return h+'</div>';
+  }
+  /* ---------- treadmill intervals: speed and incline for each block ---------- */
+  // c.iv[i] = {speed, incline} typed for block i; a blank box means "same as the last block of that kind"
+  function ivSegs(c,mode){
+    var a=[],i;mode=mode||c.mode;
+    if(mode==='int'){a.push({l:'Build-up',s:300});for(i=0;i<4;i++){a.push({l:'Hard '+(i+1),s:240,hard:true});if(i<3)a.push({l:'Easy '+(i+1),s:180})}a.push({l:'Cool-down',s:120});return a}
+    if(mode==='sprint'){var P=num(c.rounds)?spProto(c):spRx(c.d||today());for(i=0;i<P.r;i++){a.push({l:'Hard '+(i+1),s:P.on,hard:true});a.push({l:'Easy '+(i+1),s:P.off})}return a}
+    return a;
+  }
+  function ivFill(c,mode){
+    // each block's settings after carrying blanks forward from the last block of the same kind (hard from hard, easy from easy)
+    var S2=ivSegs(c,mode),iv=c.iv||[],last={h:{},e:{}};
+    return S2.map(function(s,i){var x=iv[i]||{},L=last[s.hard?'h':'e'],sp=num(x.speed),inc=num(x.incline);
+      if(sp==null)sp=L.speed!=null?L.speed:null;if(inc==null)inc=L.incline!=null?L.incline:(sp!=null?0:null);
+      if(sp!=null)L.speed=sp;if(inc!=null)L.incline=inc;return {l:s.l,s:s.s,hard:!!s.hard,speed:sp,incline:inc,typed:x.speed!=null||x.incline!=null}});
+  }
+  function hasIv(c){return !!(c&&c.iv&&c.iv.some(function(x){return x&&(num(x.speed)!=null||num(x.incline)!=null)}))}
+  function ivAvg(F,pick){var t=0,sp=0,inc=0;F.forEach(function(b){if(b.speed==null||(pick&&!pick(b)))return;t+=b.s;sp+=b.speed*b.s;inc+=(b.incline||0)*b.s});return t?{speed:Math.round(sp/t*10)/10,incline:Math.round(inc/t*10)/10,sec:t}:null}
+  function ivUpdate(c){
+    // the whole-block time-weighted average becomes the session's speed and incline (what WHOOP and the fitness index use)
+    if(!hasIv(c)){delete c.ivHard;delete c.ivEasy;return}
+    var F=ivFill(c),all=ivAvg(F),hd=ivAvg(F,function(b){return b.hard}),ez=ivAvg(F,function(b){return !b.hard});
+    if(all){c.speed=all.speed;c.incline=all.incline}c.ivHard=hd?{speed:hd.speed,incline:hd.incline}:null;c.ivEasy=ez?{speed:ez.speed,incline:ez.incline}:null;
+  }
+  function ivAvgText(c){
+    if(!hasIv(c))return 'Type the speed and incline for each block. A blank box keeps the last hard or easy block’s setting, so you only need to type changes.';
+    return 'Whole interval block average: '+fmt(c.speed)+' km/h at '+fmt(c.incline)+'% incline'+(c.ivHard?' (hard blocks '+fmt(c.ivHard.speed)+' km/h at '+fmt(c.ivHard.incline)+'%':'')+(c.ivEasy?(c.ivHard?', ':' (')+'easy '+fmt(c.ivEasy.speed)+' km/h at '+fmt(c.ivEasy.incline)+'%':'')+(c.ivHard||c.ivEasy?')':'')+'. WHOOP gets the average; every block stays in the app.';
+  }
+  function ivTxt(c){
+    // compact per-block record for reports and the weekly summary
+    if(!hasIv(c))return '';return 'blocks (km/h @ incline %): '+ivFill(c).filter(function(b){return b.speed!=null}).map(function(b){var s=b.s>=60?fmt(b.s/60)+'min':b.s+'s';return b.l+' '+s+' '+fmt(b.speed)+'@'+fmt(b.incline||0)}).join(', ');
+  }
+  function ivHtml(key,c,mode){
+    var F=ivFill(c,mode),iv=c.iv||[],h='<div class="note" style="margin-top:8px">Speed and incline for each block. Leave a box blank if it stayed the same as the last hard or easy block.</div>'+
+      '<div class="fields" style="grid-template-columns:1.3fr 1fr 1fr;margin-top:6px;align-items:end"><b class="note" style="margin:0">Block</b><b class="note" style="margin:0">km/h</b><b class="note" style="margin:0">Incline %</b>';
+    F.forEach(function(b,i){var x=iv[i]||{},dur=b.s>=60?fmt(b.s/60)+' min':b.s+' s';
+      h+='<span style="align-self:center'+(b.hard?';font-weight:700':'')+'">'+esc(b.l)+' · '+dur+'</span>'+
+        ['speed','incline'].map(function(f){var v=x[f],ph=v==null&&b[f]!=null?fmt(b[f]):'';return '<input type="number" inputmode="decimal" step="any" data-iv="'+key+'" data-i="'+i+'" data-f="'+f+'" value="'+(v==null?'':esc(v))+'" placeholder="'+ph+'" aria-label="'+esc(b.l)+' '+(f==='speed'?'speed km/h':'incline %')+'" style="font-size:16px;padding:8px;border-radius:10px;background:var(--bg);color:var(--ink);border:1px solid var(--line);width:100%;box-sizing:border-box">'}).join('')});
+    return h+'</div><div class="note" id="iva-'+key+'">'+esc(ivAvgText(c))+'</div>';
+  }
+  function ivInput(t,D){
+    var key=t.dataset.iv,c=cardioEntry(key,D,key.split('-').pop()),i=+t.dataset.i,v=parseFloat(t.value);c.iv=c.iv||[];c.iv[i]=c.iv[i]||{};
+    c.iv[i][t.dataset.f]=t.value===''||!isFinite(v)?null:v;ivUpdate(c);save();
+    // refresh the carried-forward placeholders and the average without redrawing (keeps the keyboard open)
+    var F=ivFill(c);document.querySelectorAll('input[data-iv="'+key+'"]').forEach(function(el){var b=F[+el.dataset.i],f=el.dataset.f;if(b&&el.value==='')el.placeholder=b[f]!=null?fmt(b[f]):''});
+    var n=document.getElementById('iva-'+key);if(n)n.textContent=ivAvgText(c);
   }
   function cKey(d,kind){return lkey(d.id)+'-'+kind}
   function lkeyOf(lg){var k=null;Object.keys(S.logs).forEach(function(x){if(S.logs[x]===lg)k=x});return k}
@@ -2527,7 +2578,7 @@ var INFO={
           if(!(lg.ex[b.t]||[])[0]||partOf(b.t,0)!==pi)return;var c=S.cardio[cKey(d,b.t)]||{},ls=[];
           if(b.t==='sprint'){var PP=num(c.rounds)?spProto(c):spRx(c.d||today());ls.push((num(c.rounds)||PP.r)+' rounds: '+(num(c.on)||PP.on)+' s all-out, '+(num(c.off)||PP.off)+' s easy')}
           else ls.push((c.mode||(Prog.condMode(S.week)==='intervals'?'int':'zone2'))==='int'?'4 × 4 min hard, 3 min easy between':'Steady zone 2');
-          var st=[];if(c.min)st.push(c.min+' min');if(c.speed!=null&&c.speed!=='')st.push(c.speed+' km/h');if(c.incline!=null&&c.incline!=='')st.push(c.incline+'% incline');if(c.dist)st.push(c.dist+' km');if(c.w)st.push('avg '+c.w+' W');if(c.lvl)st.push('level '+c.lvl);if(c.hr)st.push('avg HR '+c.hr);if(c.cal)st.push(c.cal+' cal');
+          var st=[];if(c.min)st.push(c.min+' min');if(hasIv(c))st.push('average '+fmt(c.speed)+' km/h at '+fmt(c.incline)+'% incline over the whole interval block (log this average; WHOOP has one speed and incline per activity)');else{if(c.speed!=null&&c.speed!=='')st.push(c.speed+' km/h');if(c.incline!=null&&c.incline!=='')st.push(c.incline+'% incline')}if(c.dist)st.push(c.dist+' km');if(c.w)st.push('avg '+c.w+' W');if(c.lvl)st.push('level '+c.lvl);if(c.hr)st.push('avg HR '+c.hr);if(c.cal)st.push(c.cal+' cal');
           var ci2=ctInfo(ctype(c));if(st.length)ls.push(st.join(', '));else miss.push((b.t==='sprint'?'Sprints':'Cardio')+' has no stats (minutes, speed and incline, or watts)');
           add(b.t==='sprint'?'Bike sprints':(ci2?ci2.n:'Cardio')+' ('+((c.mode||(Prog.condMode(S.week)==='intervals'?'int':'zone2'))==='int'?'intervals':'zone 2')+')',ls);
         }
@@ -2804,7 +2855,7 @@ var INFO={
     var ow=(S.whw||[]).filter(function(w){return inR(w.d)&&!matchedWh(w)});
     L.push('Other WHOOP activities in this period (jiu-jitsu and so on): '+(ow.map(function(w){return w.d+' '+w.sport+' '+w.min+' min, strain '+w.strain+(w.avg?', avg HR '+w.avg+', max '+w.max:'')}).join('; ')||'none')+'.');
     var xs=(S.extra||[]).filter(function(e){return inR(e.d)});if(xs.length)L.push('Extra workouts logged: '+xs.map(function(e){return e.d+' '+e.type+(e.min?' '+e.min+' min':'')+(e.dist?' '+e.dist+' km':'')+(e.rpe?' effort '+e.rpe+'/10':'')+(e.note?' ('+e.note+')':'')}).join('; ')+'.');
-    var cds=Object.keys(S.cardio).map(function(k){return S.cardio[k]}).filter(function(c){return inR(c.d)});if(cds.length)L.push('Cardio machine data: '+cds.map(function(c){var ci=ctInfo(ctype(c)),ti=tmIndex(c);return c.d+' '+c.mode+' '+(ci?ci.n:(c.machine||''))+(c.rounds?' '+c.rounds+' rounds '+(c.on||10)+'s on/'+(c.off||50)+'s off':'')+(c.min?' '+c.min+' min':'')+(c.speed?' '+c.speed+' km/h':'')+(c.incline!=null&&c.incline!==''?' '+c.incline+'% incline':'')+(c.w?' '+c.w+' W':'')+(c.lvl?' level '+c.lvl:'')+(c.hr?' avg HR '+c.hr:'')+(ti?' treadmill fitness index '+ti:'')}).join('; ')+'. For treadmill work, the same speed and incline at a lower heart rate (a higher fitness index) means fitter; comment on that trend and give the next session’s speed and incline.');
+    var cds=Object.keys(S.cardio).map(function(k){return S.cardio[k]}).filter(function(c){return inR(c.d)});if(cds.length)L.push('Cardio machine data: '+cds.map(function(c){var ci=ctInfo(ctype(c)),ti=tmIndex(c);return c.d+' '+c.mode+' '+(ci?ci.n:(c.machine||''))+(c.rounds?' '+c.rounds+' rounds '+(c.on||10)+'s on/'+(c.off||50)+'s off':'')+(c.min?' '+c.min+' min':'')+(c.speed?' '+c.speed+' km/h':'')+(c.incline!=null&&c.incline!==''?' '+c.incline+'% incline'+(hasIv(c)?' (time-weighted average)':''):'')+(hasIv(c)?' '+ivTxt(c):'')+(c.w?' '+c.w+' W':'')+(c.lvl?' level '+c.lvl:'')+(c.hr?' avg HR '+c.hr:'')+(ti?' treadmill fitness index '+ti:'')}).join('; ')+'. For treadmill work, the same speed and incline at a lower heart rate (a higher fitness index) means fitter; comment on that trend and give the next session’s speed and incline.');
     var pn=S.pain.filter(function(x){return inR(x.d)});L.push('Pain flags in this period: '+(pn.map(function(x){return x.d+' '+x.part+(x.side?' '+x.side:'')+' '+x.v+'/10 on '+x.ex+(x.addr?' (addressing)':' (short-term)')+(x.trig?', caused by '+x.trig:'')+(x.note?': '+x.note:'')}).join('; ')||'none')+'.');
     var iss=(S.issues||[]).filter(function(is){return is.active||inR(is.resolved)});if(iss.length)L.push('Issues being addressed: '+iss.map(function(is){var wa=weekAvgs(is),dr=issueDrill(is);return is.part+(is.side?' '+is.side:'')+' since '+is.start+' (linked: '+is.exNames.join(', ')+'), drill '+(dr?EX[dr].n+' level '+((is.lvl||0)+1):'none (knee: warm-up covers it)')+', weekly pain '+wa.map(function(x){return x.v}).join(' > ')+' ('+trendWord(wa)+')'+(is.active?'':', resolved '+is.resolved)}).join('; ')+'.');
     var dz=(S.doses||[]).filter(function(x){return inR(ymdOf(x.t))});if(dz.length)L.push('Doses logged in this period ('+((S.trt&&S.trt.name)||'TRT')+', as prescribed): '+dz.map(function(x){return ymdOf(x.t)+' '+hhmm(x.t)+' '+x.amount+' '+x.unit+(x.site?' '+x.site:'')}).join('; ')+'.');
@@ -2831,7 +2882,7 @@ var INFO={
   }
   function reportPrompt(per){
     var base=claudePrompt().split('\n').filter(function(l){return !/^You are a strength coach|^Tasks:/.test(l)});
-    var cd=Object.keys(S.cardio).map(function(k){var c=S.cardio[k];return c.d+' '+c.mode+(c.machine?' '+c.machine:'')+(c.rounds?' '+c.rounds+' rounds '+(c.on||10)+'s on/'+(c.off||50)+'s off':'')+(c.min?' '+c.min+'min':'')+(c.dist?' '+c.dist+'km':'')+(c.w?' avg '+c.w+'W':'')+(c.lvl?' level '+c.lvl:'')+(c.speed?' '+c.speed+'km/h':'')+(c.incline?' incline '+c.incline+'%':'')+(c.hr?' avgHR '+c.hr:'')+(c.mhr?' maxHR '+c.mhr:'')}).slice(-12);
+    var cd=Object.keys(S.cardio).map(function(k){var c=S.cardio[k];return c.d+' '+c.mode+(c.machine?' '+c.machine:'')+(c.rounds?' '+c.rounds+' rounds '+(c.on||10)+'s on/'+(c.off||50)+'s off':'')+(c.min?' '+c.min+'min':'')+(c.dist?' '+c.dist+'km':'')+(c.w?' avg '+c.w+'W':'')+(c.lvl?' level '+c.lvl:'')+(c.speed?' '+c.speed+'km/h':'')+(c.incline?' incline '+c.incline+'%':'')+(hasIv(c)?' avg; '+ivTxt(c):'')+(c.hr?' avgHR '+c.hr:'')+(c.mhr?' maxHR '+c.mhr:'')}).slice(-12);
     var mx=S.whoop&&S.whoop.maxhr||190,pr=periodRange(per),prev=(S.reports||[]).slice().sort(function(a,b){return b.t-a.t})[0];
     var r5=readiness(),sc=scorecards(),lr=loadRatio(),sp=sleepPerf(),pt=painTimeline(),gl=GOALS.map(function(G){var s=goalStatus(G.k);return s&&s.cur!=null?G.n+' '+s.cur+' toward '+s.to+(G.u?' '+G.u:'')+' ('+s.pct+'%'+(s.rate!=null?', '+s.rate+' a week':'')+(s.eta?', projected '+s.eta:', not moving toward it')+')':null}).filter(Boolean);
     var secs=per==='today'?'"Summary", "Sleep and recovery", "Readiness", "Today\'s training", "Body, weight and health", "Next 24 hours"':'"Summary", "April progress", "Readiness", "Follow-up", "Strength", "Muscle growth", "Balance and weak points", "Conditioning", "Recovery and load", "Health and bloodwork", "Joints and pain", "Goals", "Next week"';
@@ -3260,7 +3311,7 @@ var INFO={
     else if(a==='iclose'){U.info=null;cancelAnimationFrame(AN.raf)}
     else if(a==='ibg'){if(ev.target===b){U.info=null;cancelAnimationFrame(AN.raf)}else return}
     else if(a==='alt'){if(d.a)S.alts[d.id]=d.a;else delete S.alts[d.id]}
-    else if(a==='cuse'){var cu=cardioEntry(d.k,D,d.k.split('-').pop()),tt={};try{tt=JSON.parse(d.t)}catch(e){};['speed','incline','w','lvl'].forEach(function(f){if(tt[f]!=null)cu[f]=tt[f]})}
+    else if(a==='cuse'){var cu=cardioEntry(d.k,D,d.k.split('-').pop()),tt={};try{tt=JSON.parse(d.t)}catch(e){};if(tt.blk==='hard'&&(ctInfo(ctype(cu))||{}).f==='tm'){var hi=ivSegs(cu,cu.mode).findIndex(function(x){return x.hard});if(hi>=0){cu.iv=cu.iv||[];cu.iv[hi]={speed:tt.speed,incline:tt.incline};ivUpdate(cu)}}else ['speed','incline','w','lvl'].forEach(function(f){if(tt[f]!=null)cu[f]=tt[f]})}
     else if(a==='cmach'){var c=cardioEntry(d.k,D,d.k.split('-').pop());c.machine=c.machine===d.v?'':d.v}
     else if(a==='seq'){startSeq(d.k==='zone2'?'Zone 2':d.k==='int'?'Intervals':d.k==='sprint'?'Sprints':d.k==='hang'?'Hangs':d.k==='couch'?'Stretch':'Warm-up',seqFor(d.k));if(lg){touch(lg);save()}return}
     else if(a==='finish'){if(!lg.t0)touch(lg);if(!lg.done){lg.t1=Date.now()}lg.mins=activeMins(lg);U.tedit=false;progressAccessories(lg);try{lg.bt=blockTimes(D,lg)}catch(e){}try{buildSets(D,lg)}catch(e){}try{lg.vol=volOf(D,lg)}catch(e){}rwFinish(lg);lg.done=true;lg.skipped=false;stopTimer();U.lv=null;U.copied='';setTimeout(function(){ghBackup(true);whSync(true);whMatch()},500);setTimeout(whMatch,2.5*60000);setTimeout(whMatch,10*60000)}
@@ -3360,6 +3411,7 @@ var INFO={
     else if(t.dataset.xw&&lg){var xs=lg.xs[t.dataset.xw]=lg.xs[t.dataset.xw]||[],i=+t.dataset.i;xs[i]=xs[i]||{};xs[i].w=t.value===''?null:v;if(t.value!==''&&i===0&&!(lg.ex[t.dataset.xw]||[])[0])S.loads[t.dataset.xw]=v;save()}
     else if(t.dataset.hs&&lg){var hs=lg.xs[t.dataset.hs]=lg.xs[t.dataset.hs]||[],ih=+t.dataset.i;hs[ih]=hs[ih]||{};hs[ih].sec=t.value===''?null:Math.max(0,Math.round(v));if(hs[ih].sec>0){lg.ex[t.dataset.hs]=lg.ex[t.dataset.hs]||[];if(!lg.ex[t.dataset.hs][ih]){lg.ex[t.dataset.hs][ih]=true;touch(lg);stamp(lg,t.dataset.hs,ih)}}save()}
     else if(t.dataset.xr&&lg){var xr=lg.xs[t.dataset.xr]=lg.xs[t.dataset.xr]||[],ir=+t.dataset.i;xr[ir]=xr[ir]||{};xr[ir].r=t.value===''?null:Math.round(v);if(t.dataset.xr==='pullup')puBest(lg);save()}
+    else if(t.dataset.iv&&D){ivInput(t,D)}
     else if(t.dataset.cf&&D){var c=cardioEntry(t.dataset.k,D,t.dataset.k.split('-').pop());c[t.dataset.cf]=t.value===''?null:v;save()}
     else if(t.dataset.pf&&U.pf){U.pf[t.dataset.pf]=t.value}
     else if(t.dataset.xf&&U.xw){U.xw[t.dataset.xf]=t.value}
